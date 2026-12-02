@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set Up Your Profile - TanimTrack</title>
+  <meta name="application-name" content="TanimTrack">
+  <link rel="icon" href="track2.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/responsive-tokens.css?v=design-polish-1">
+  <link rel="stylesheet" href="profile-setup.css?v=design-polish-1">
+  <script type="module" src="js/dashboard-i18n.js"></script>
+</head>
+
+<body lang="en" data-i18n-ignore>
+  <main class="profile-setup-page">
+    <section class="profile-setup-card" aria-labelledby="profile-title">
+      <div class="profile-topbar">
+        <button class="profile-back-button" type="button" data-profile-back aria-label="Go back"
+          title="Go back">←</button>
+        <div class="profile-heading-group">
+          <div class="profile-header-row">
+            <h1 id="profile-title" class="profile-title">Set Up Your Profile</h1>
+            <div id="step-meta" class="profile-step-meta">Step 1 of 1</div>
+          </div>
+          <p class="profile-subtitle">Let’s get to know you. This helps us provide a better and more personalized
+            experience.</p>
+        </div>
+      </div>
+      <div class="profile-progress-divider" aria-hidden="true">
+        <span id="progress-fill" class="profile-progress-fill"></span>
+      </div>
+      <div id="step-content"></div>
+    </section>
+    <div id="other-modal-root"></div>
+  </main>
+  <script type="module" src="profile-setup.js"></script>
+</body>
+
+</html>

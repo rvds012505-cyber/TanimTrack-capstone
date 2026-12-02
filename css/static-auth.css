@@ -1,0 +1,11 @@
+.auth-app[hidden] { display: none; }
+.auth-app { min-height: 100vh; color: var(--tb-color-ink, #17231c); background: var(--tb-color-page, #fbfcfa); font-family: var(--tb-font-body, "DM Sans", system-ui, sans-serif); }
+.auth-hero { height: 40dvh; min-height: 180px; max-height: 280px; background-image: url('../garden.png'); background-size: cover; background-position: center; background-repeat: no-repeat; position: relative; color: white; display: flex; align-items: center; justify-content: center; }
+.auth-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(rgba(12,40,24,.3), rgba(12,40,24,.3)); }
+.auth-hero-inner { position: relative; padding: 28px 20px 22px; text-align: center; z-index: 1; }
+.auth-hero h1 { margin: 0; font-family: var(--tb-font-heading, Manrope, sans-serif); font-size: 22px; letter-spacing: .2px; font-weight: 800; }
+.auth-hero p { margin: 6px 0 0; color: rgba(255,255,255,.95); font-size: 13px; }
+.auth-feedback { margin: 0 0 14px; padding: 10px 12px; border-radius: var(--tb-control-radius, 10px); font-size: 13px; line-height: 1.45; }
+.auth-feedback[hidden] { display: none; }
+.auth-feedback[data-kind="error"] { color: var(--tb-color-error, #8b3c2d); background: var(--tb-color-error-soft, #fff0ed); }
+.auth-feedback[data-kind="success"] { color: var(--tb-color-success, #20563c); background: var(--tb-color-success-soft, #e3f1df); }

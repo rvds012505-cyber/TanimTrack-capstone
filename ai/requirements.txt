@@ -1,0 +1,5 @@
+fastapi==0.115.5
+google-genai==3.6.1
+pillow==11.0.0
+python-multipart==0.0.17
+uvicorn[standard]==0.32.1

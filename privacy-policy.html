@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="TanimTrack privacy policy template describing personal data processing and user rights.">
+  <title>Privacy Policy | TanimTrack</title>
+  <style>
+    :root { color-scheme: light; font-family: "DM Sans", Arial, sans-serif; color: #23352a; background: #f4f8f2; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px 16px; }
+    main { width: min(100%, 820px); margin: 0 auto; padding: clamp(22px, 5vw, 48px); border: 1px solid #e0e9df; border-radius: 20px; background: #fff; box-shadow: 0 12px 34px #173a2510; }
+    .eyebrow { color: #26734b; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+    h1, h2 { color: #20563c; font-family: Manrope, Arial, sans-serif; }
+    h1 { margin: 8px 0; font-size: clamp(28px, 6vw, 38px); }
+    h2 { margin: 28px 0 8px; font-size: 20px; }
+    p, li { color: #536258; line-height: 1.7; }
+    a { color: #20563c; }
+    .draft { margin: 22px 0; padding: 14px 16px; border-left: 4px solid #d59a33; border-radius: 8px; background: #fff7e6; color: #624813; line-height: 1.55; }
+    .updated { color: #6b776e; font-size: 13px; }
+    footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid #e0e9df; font-size: 13px; }
+  </style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">TanimTrack · Version v2</p>
+  <h1>Privacy Policy</h1>
+  <p class="updated">Draft template. This document must be reviewed and completed by the responsible organization before production publication.</p>
+  <div class="draft"><strong>Configuration required:</strong> Legal owner/controller: [TO BE CONFIGURED]. Data Protection Officer / privacy contact name, email, telephone, and postal address: [TO BE CONFIGURED]. Do not publish this template as a final legal policy until these details and the actual retention schedule are confirmed.</div>
+  <p>This notice describes how TanimTrack is intended to collect, use, store, and disclose personal information. It is prepared with reference to the Philippine Data Privacy Act of 2012 (Republic Act No. 10173), its Implementing Rules and Regulations, and applicable National Privacy Commission issuances. The responsible organization must confirm the lawful basis and final wording for each processing activity.</p>
+
+  <h2>Personal information we collect</h2>
+  <p>Depending on the features you use, TanimTrack may process your name, email address, mobile number, barangay and farming profile, account preferences, registered plants, garden activities, plant photographs and scan results, and messages or records you submit. The service also processes account identifiers and technical information needed to operate, secure, and troubleshoot the application. Do not submit information about another person unless you are authorized to do so.</p>
+
+  <h2>Purposes and lawful basis</h2>
+  <p>Information is used to create and secure your account, provide plant monitoring and garden-record features, show local weather and care information, respond to support or privacy requests, send optional notifications you enable, and maintain and protect the service. Processing must be limited to a lawful basis under RA 10173, such as your informed consent or the performance of a service you request. Optional SMS updates require an affirmative opt-in and can be disabled in Notification Settings.</p>
+
+  <h2>Processing, storage, and security</h2>
+  <p>Account records are stored in the application's MySQL database and uploaded profile or plant images may be stored in application file storage. Passwords are stored as password hashes rather than readable passwords. The application uses prepared database statements for its account and feature APIs and limits account data queries by the signed-in user. These controls do not guarantee that every deployment is secure.</p>
+  <p>Application-level encryption of database and file data at rest is not configured by this codebase. The production operator must configure and verify appropriate storage encryption, backups, access controls, HTTPS/TLS, security headers, monitoring, and recovery procedures. Do not use an insecure deployment to submit sensitive information.</p>
+
+  <h2>Data sharing and third-party services</h2>
+  <p>When you request an AI plant scan or related AI feature, the submitted content needed to answer the request may be sent to the configured AI provider (currently Google Gemini). If you enable SMS notifications or request an SMS verification code, your mobile number and message content needed for delivery may be sent to the configured SMS provider (currently TextBee). Weather information may be requested from configured weather-data providers. Those providers process information under their own terms and privacy notices; the operator must confirm their current retention, location, and transfer practices before production use. TanimTrack does not sell personal information.</p>
+
+  <h2>Retention and deletion</h2>
+  <p>When you confirm account deletion in Profile → Settings → Privacy &amp; Security and re-enter your password, eligible account information and private garden records are removed from the active database. Shared community reports are retained with the author anonymized. Information that must be retained by law may remain subject to appropriate access restrictions. Profile and plant-scan uploads are removed as part of deletion; if an upload cannot be removed, the application reports that cleanup is still required. Registration verification records linked to the account's email and mobile number are also deleted. Other verification codes expire; some expired challenge records are cleaned up during later requests. This codebase does not yet configure a complete automatic retention schedule for all audit events or backups. The responsible organization must establish and publish one, including backup expiry and secure deletion procedures.</p>
+
+  <h2>Your rights under RA 10173</h2>
+  <p>Subject to the conditions and exceptions in law, you may ask to be informed about processing, access your personal information, correct inaccurate or incomplete information, object to or withdraw consent from certain processing, request erasure or blocking, seek damages where legally available, file a complaint with the National Privacy Commission, and request data portability where the statutory requirements apply. Some requests may be limited where retention or processing is required by law or is otherwise permitted.</p>
+  <p>Use Profile → Settings → Privacy &amp; Security to request a review of your personal data or to delete your account after password verification. Account deletion removes eligible private account and garden data immediately; shared community reports are anonymized rather than removed. You may contact the configured privacy contact for access, correction, objection, erasure/blocking, or other requests under RA 10173. Requests are associated with your signed-in account, and additional identity verification may be required.</p>
+
+  <h2>Consent and policy changes</h2>
+  <p>Registration requires you to affirmatively accept the displayed Privacy Policy and Terms and Conditions. The application records each accepted document version and the acceptance time. The Privacy &amp; Security section shows the current recorded versions and can record renewed acceptance when documents change. Material changes should be clearly explained and renewed consent requested where required by law.</p>
+
+  <h2>Data breach notification</h2>
+  <p>TanimTrack's responsible organization must assess suspected personal-data breaches, take steps to contain and investigate them, and notify the National Privacy Commission and affected data subjects within applicable statutory deadlines, including the 72-hour notification rule where it applies. This notice does not replace the operator's incident-response and notification duties.</p>
+
+  <h2>Privacy contact</h2>
+  <p>For access, correction, objection, erasure/blocking, breach, or other privacy concerns, contact the designated Data Protection Officer: [DPO NAME TO BE CONFIGURED], [EMAIL TO BE CONFIGURED], [TELEPHONE / POSTAL ADDRESS TO BE CONFIGURED]. The responsible legal entity and contact details must be completed before this page is used as the final notice.</p>
+
+  <footer><a href="terms-and-conditions.html">Terms and Conditions</a> · <a href="index.html">Return to TanimTrack</a></footer>
+</main>
+</body>
+</html>

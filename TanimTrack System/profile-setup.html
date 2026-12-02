@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Set Up Your Profile - TanimTrack</title>
+    <meta name="application-name" content="TanimTrack">
+    <link rel="icon" href="../track2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="profile-setup.css">
+  </head>
+  <body>
+    <main class="profile-setup-page">
+      <section class="profile-setup-card" aria-labelledby="profile-title">
+        <div class="profile-header-row">
+          <h1 id="profile-title" class="profile-title">SET UP YOUR PROFILE</h1>
+          <div id="step-meta" class="profile-step-meta">Step 1 of 4</div>
+        </div>
+        <div class="profile-progress-divider" aria-hidden="true">
+          <span id="progress-fill" class="profile-progress-fill"></span>
+        </div>
+        <div id="step-content"></div>
+      </section>
+      <div id="other-modal-root"></div>
+    </main>
+    <script src="profile-setup.js"></script>
+  </body>
+</html>

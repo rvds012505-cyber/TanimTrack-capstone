@@ -1,0 +1,81 @@
+:root {
+    --tb-shell-width: 430px;
+    --tb-page-padding: clamp(16px, 4vw, 20px);
+    --tb-space-1: 4px;
+    --tb-space-2: 8px;
+    --tb-space-3: 12px;
+    --tb-space-4: 16px;
+    --tb-space-6: 24px;
+    --tb-space-8: 32px;
+    --tb-text-page: 22px;
+    --tb-text-section: 17px;
+    --tb-text-body: 14px;
+    --tb-text-support: 12px;
+    --tb-text-caption: 11px;
+    --tb-line-body: 1.5;
+    --tb-line-heading: 1.25;
+    --tb-control-height: 44px;
+    --tb-card-radius: 14px;
+    --tb-card-padding: 16px;
+    --tb-control-radius: 10px;
+    --tb-pill-radius: 999px;
+    --tb-modal-width: 420px;
+    --tb-modal-height: 88dvh;
+    --tb-color-page: #fbfcfa;
+    --tb-color-surface: #fff;
+    --tb-color-surface-soft: #f9fcf8;
+    --tb-color-ink: #17231c;
+    --tb-color-muted: #778178;
+    --tb-color-primary: #397454;
+    --tb-color-deep: #20563c;
+    --tb-color-action: #25865f;
+    --tb-color-action-hover: #176044;
+    --tb-color-chat-header-start: #1f7654;
+    --tb-color-chat-header-end: #075038;
+    --tb-color-accent: #91d45e;
+    --tb-color-light: #e3f1df;
+    --tb-color-soft: #f1f8ef;
+    --tb-color-border: #dfe8df;
+    --tb-color-chat-border: #dcebe0;
+    --tb-color-error: #8b3c2d;
+    --tb-color-error-soft: #fff0ed;
+    --tb-color-success: #20563c;
+    --tb-color-success-soft: #e3f1df;
+    --tb-color-warning: #805d1e;
+    --tb-color-warning-soft: #fff5df;
+    --tb-color-info: #315a70;
+    --tb-color-info-soft: #edf5f8;
+    --tb-color-focus: #25865f;
+    --tb-color-focus-soft: rgba(37, 134, 95, 0.2);
+    --tb-font-body: "DM Sans", Montserrat, system-ui, -apple-system, "Segoe UI", sans-serif;
+    --tb-font-heading: Manrope, "DM Sans", Montserrat, system-ui, sans-serif;
+    --tb-shadow-card: 0 2px 8px rgba(35, 63, 36, 0.06);
+    --tb-shadow-popover: 0 8px 22px rgba(24, 75, 47, 0.16);
+}
+
+:where(body) {
+    color: var(--tb-color-ink);
+    font-family: var(--tb-font-body);
+}
+
+:where(h1, h2, h3, h4, h5, h6) {
+    font-family: var(--tb-font-heading);
+}
+
+:where(button, input, select, textarea) {
+    font-family: var(--tb-font-body);
+}
+
+:where(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--tb-color-focus);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--tb-color-focus-soft);
+}
+
+:where(button:disabled, input:disabled, select:disabled, textarea:disabled) {
+    cursor: not-allowed;
+}
+
+:where(button:not(:disabled), [role="button"], a[href]) {
+    cursor: pointer;
+}

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TanimTrack</title>
+  <meta name="application-name" content="TanimTrack">
+  <meta name="description" content="TanimTrack helps farmers make smarter decisions and build a better tomorrow.">
+  <link rel="icon" href="track2.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="css/responsive-tokens.css?v=design-polish-1">
+  <link
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Montserrat:wght@400;500;600;700;800;900&family=Roboto:wght@300;400;500;700&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="src/styles.css?v=design-polish-1">
+  <link rel="stylesheet" href="TANIMTRACK/styles.css?v=onboarding-white-20261202-v1">
+  <link rel="stylesheet" href="css/static-auth.css?v=design-polish-1">
+  <link rel="stylesheet" href="css/chat-widget.css?v=design-polish-1">
+  <script type="module" src="js/dashboard-i18n.js"></script>
+</head>
+
+<body>
+  <div id="landing-app" class="phone-frame" data-i18n-ignore>
+    <div class="app-shell">
+      <main id="intro-screen" class="screen journey-screen welcome-screen active intro-entrance" data-screen="intro"
+        aria-labelledby="welcome-title" aria-hidden="false">
+      <div class="welcome-copy">
+        <h1 id="welcome-title">TanimTrack</h1>
+        <p class="welcome-tagline">Keep your plants alive</p>
+      </div>
+      <div class="welcome-photo" aria-hidden="true"></div>
+      <div class="welcome-actions">
+        <button class="welcome-primary" type="button" data-action="start">
+          Get Started With TanimTrack
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+        </button>
+        <p class="welcome-signin">Already a member? <a href="#signin">Sign in here →</a></p>
+      </div>
+    </main>
+
+    <section class="screen journey-screen onboarding-screen" data-screen="locations" aria-labelledby="locations-title"
+      aria-hidden="true">
+      <header class="onboarding-header">
+        <button class="onboarding-back" type="button" data-action="back" aria-label="Back to introduction">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+          <span>Back</span>
+        </button>
+        <div class="onboarding-progress" aria-label="Step 1 of 3">
+          <span class="progress-number">01</span><span class="progress-divider">/</span><span>03</span>
+        </div>
+      </header>
+      <div class="onboarding-scroll">
+        <div class="onboarding-question">
+          <p class="onboarding-eyebrow">LET'S START WITH YOUR SPACE</p>
+          <h1 id="locations-title">Where are your plants?</h1>
+          <p>You can pick multiple options</p>
+        </div>
+        <div class="choice-list location-list" aria-label="Plant locations">
+          <button class="location-choice" type="button" data-choice-group="locations" data-choice-value="indoor"
+            aria-pressed="false">
+            <span class="location-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="m4 14 12-10 12 10M8 12v15h16V12M13 27v-9h6v9" /></svg>
+            </span>
+            <span class="location-label">Potted plants indoor</span>
+            <span class="choice-indicator" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m4 10 4 4 8-8" /></svg></span>
+          </button>
+          <button class="location-choice" type="button" data-choice-group="locations" data-choice-value="outdoor"
+            aria-pressed="false">
+            <span class="location-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 20V8m0 7c-5 0-8-3-8-7 5 0 8 3 8 7Zm0-3c0-5 3-8 8-8 0 5-3 8-8 8ZM9 21h14l-2 7H11l-2-7Z" /></svg>
+            </span>
+            <span class="location-label">Potted plants outdoor</span>
+            <span class="choice-indicator" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m4 10 4 4 8-8" /></svg></span>
+          </button>
+          <button class="location-choice" type="button" data-choice-group="locations" data-choice-value="garden"
+            aria-pressed="false">
+            <span class="location-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32"><path d="M16 18v10m0-14c-6 0-9-3-9-8 6 0 9 3 9 8Zm0-3c0-5 3-8 9-8 0 5-3 8-9 8ZM5 28h22" /></svg>
+            </span>
+            <span class="location-label">Garden, plants in ground</span>
+            <span class="choice-indicator" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="m4 10 4 4 8-8" /></svg></span>
+          </button>
+        </div>
+      </div>
+      <nav class="onboarding-footer" aria-label="Onboarding navigation">
+        <button class="onboarding-skip" type="button" data-action="skip">Skip</button>
+        <button class="onboarding-next" type="button" data-action="next">Next
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+        </button>
+      </nav>
+    </section>
+
+    <section class="screen journey-screen onboarding-screen" data-screen="interest" aria-labelledby="interest-title"
+      aria-hidden="true">
+      <header class="onboarding-header">
+        <button class="onboarding-back" type="button" data-action="back" aria-label="Back to plant locations">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+          <span>Back</span>
+        </button>
+        <div class="onboarding-progress" aria-label="Step 2 of 3">
+          <span class="progress-number">02</span><span class="progress-divider">/</span><span>03</span>
+        </div>
+      </header>
+      <div class="onboarding-scroll">
+        <div class="onboarding-question">
+          <p class="onboarding-eyebrow">YOUR GARDENING STYLE</p>
+          <h1 id="interest-title">How interested are you in plant care?</h1>
+        </div>
+        <div class="choice-list photo-choice-list" aria-label="Plant care interest">
+          <button class="photo-choice" type="button" data-choice-group="interest" data-choice-value="low"
+            aria-pressed="false">
+            <img src="low%20medium%20high%20plants%20image/low.webp" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Low</strong><span>I just want to keep my plants alive</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+          <button class="photo-choice" type="button" data-choice-group="interest" data-choice-value="medium"
+            aria-pressed="false">
+            <img src="low%20medium%20high%20plants%20image/medium.jpg" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Medium</strong><span>I like plant care and I'm alright with spending time on my plants</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+          <button class="photo-choice" type="button" data-choice-group="interest" data-choice-value="high"
+            aria-pressed="false">
+            <img src="low%20medium%20high%20plants%20image/high.webp" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>High</strong><span>I live for plants. I want to spend every waking hour on them</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <nav class="onboarding-footer" aria-label="Onboarding navigation">
+        <button class="onboarding-skip" type="button" data-action="skip">Skip</button>
+        <button class="onboarding-next" type="button" data-action="next">Next
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+        </button>
+      </nav>
+    </section>
+
+    <section class="screen journey-screen onboarding-screen" data-screen="experience" aria-labelledby="experience-title"
+      aria-hidden="true">
+      <header class="onboarding-header">
+        <button class="onboarding-back" type="button" data-action="back" aria-label="Back to plant care interest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7" /></svg>
+          <span>Back</span>
+        </button>
+        <div class="onboarding-progress" aria-label="Step 3 of 3">
+          <span class="progress-number">03</span><span class="progress-divider">/</span><span>03</span>
+        </div>
+      </header>
+      <div class="onboarding-scroll">
+        <div class="onboarding-question">
+          <p class="onboarding-eyebrow">EVERY GARDENER STARTS SOMEWHERE</p>
+          <h1 id="experience-title">How good are you at taking care of plants?</h1>
+        </div>
+        <div class="choice-list photo-choice-list experience-choice-list" aria-label="Plant care experience">
+          <button class="photo-choice experience-choice" type="button" data-choice-group="experience"
+            data-choice-value="hopeless" aria-pressed="false">
+            <img src="how%20good%20are%20you/hopeless.webp" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Hopeless</strong><span>The only plants that's still alive are the ones that never lived</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+          <button class="photo-choice experience-choice" type="button" data-choice-group="experience"
+            data-choice-value="beginner" aria-pressed="false">
+            <img src="how%20good%20are%20you/low.jpg" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Beginner</strong><span>Every now and then I manage to keep a cactus alive</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+          <button class="photo-choice experience-choice" type="button" data-choice-group="experience"
+            data-choice-value="experienced" aria-pressed="false">
+            <img src="how%20good%20are%20you/experienced.jpg" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Experienced</strong><span>I have my plants under control, we are alright</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+          <button class="photo-choice experience-choice" type="button" data-choice-group="experience"
+            data-choice-value="skilled" aria-pressed="false">
+            <img src="how%20good%20are%20you/skilled.avif" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Skilled</strong><span>What I don't know about plants is not worth knowing</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+          <button class="photo-choice experience-choice" type="button" data-choice-group="experience"
+            data-choice-value="master" aria-pressed="false">
+            <img src="how%20good%20are%20you/master.jpg" alt="" class="choice-photo" loading="lazy">
+            <span class="photo-choice-copy"><strong>Master</strong><span>I'm Linné!</span></span>
+            <span class="choice-radio" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <nav class="onboarding-footer" aria-label="Onboarding navigation">
+        <button class="onboarding-skip" type="button" data-action="skip">Skip</button>
+        <button class="onboarding-next" type="button" data-action="next">Next
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+        </button>
+      </nav>
+      </section>
+    </div>
+  </div>
+
+  <main id="auth-app" class="mobile-mock auth-app" lang="en" data-i18n-ignore hidden>
+    <section class="auth-hero">
+      <div class="auth-hero-inner">
+        <h1 id="page-title">WELCOME</h1>
+        <p id="page-subtitle">Sign in to your TanimTrack account</p>
+      </div>
+    </section>
+    <section id="page-card" class="card"></section>
+  </main>
+
+  <div id="dashboard-app" hidden aria-label="TanimTrack dashboard">
+    <main class="dashboard-page">
+      <section class="monitor-shell" aria-label="Plant and crop scanner">
+        <header class="monitor-header">
+          <div class="monitor-brand"><span class="brand-mark">+</span><span><strong>TanımTrack AI-Powered Plant Analysis</strong><small>AI-powered plant scanning and plant health analysis</small></span></div>
+          <button class="history-button" type="button">History</button>
+        </header>
+        <div class="monitor-tabs"><button class="active" type="button">Live Camera</button><button type="button">AI
+            Analysis</button></div>
+        <section class="camera-card">
+          <video id="camera-live" autoplay playsinline muted aria-label="Live plant camera"></video>
+          <div class="camera-shade"></div>
+          <div class="live-pill"><span></span><span id="live-state">Live</span></div>
+          <div class="scan-frame" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></div>
+          <div class="detection-pill">Plant detected <strong><span id="confidence">92</span>% confidence</strong></div>
+          <p id="camera-error" class="camera-error" hidden></p>
+        </section>
+        <section class="analysis-card">
+          <div class="section-heading">
+            <h2><span class="leaf-icon">✦</span> AI Health Analysis</h2><span id="monitoring-tag"
+              class="monitoring-tag">Monitoring...</span>
+          </div>
+          <div class="metric-list">
+            <div><span class="metric-icon">✦</span><span>Plant Health</span><strong
+                class="healthy-text">Healthy</strong><b>›</b></div>
+            <div><span aria-hidden="true"></span><span>Leaf Condition</span><strong>Normal</strong><b>›</b></div>
+            <div><span aria-hidden="true"></span><span>Growth Stage</span><strong>Vegetative</strong><b>›</b></div>
+            <div><span aria-hidden="true"></span><span>Disease Risk</span><strong>Low</strong><b>›</b></div>
+            <div><span aria-hidden="true"></span><span>Discoloration</span><strong>None detected</strong><b>›</b>
+            </div>
+          </div>
+          <button id="monitor-toggle" class="pause-button" type="button"><span>Ⅱ</span>Pause Monitoring</button>
+        </section>
+        <section class="dashboard-section">
+          <div class="section-heading">
+            <h2>⟳ &nbsp;Recent Changes</h2><button type="button">View all</button>
+          </div>
+          <article class="change-row"><span class="row-icon leaf-bg">◒</span><span><strong>Leaf discoloration
+                increased</strong><small>Compared to last scan (2 days ago)</small></span><em>+8%</em></article>
+        </section>
+        <section class="recommendation"><span>♧</span>
+          <div><strong>AI Recommendation</strong>
+            <p>Keep monitoring for further changes.<br>Ensure proper irrigation and field drainage.</p>
+          </div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    window.addEventListener('tanodbukid:dashboard-open', () => {
+      (() => {
+        const video = document.querySelector('#camera-live')
+        const error = document.querySelector('#camera-error')
+        const confidence = document.querySelector('#confidence')
+        const toggle = document.querySelector('#monitor-toggle')
+        const tag = document.querySelector('#monitoring-tag')
+        const state = document.querySelector('#live-state')
+        let stream = null
+        let monitoring = true
+
+        function showCameraError(message) { error.hidden = false; error.textContent = message; monitoring = false; tag.textContent = 'Paused'; tag.className = 'paused-tag'; state.textContent = 'Paused'; toggle.innerHTML = '<span>▶</span>Resume Monitoring' }
+        if (!navigator.mediaDevices?.getUserMedia) showCameraError('Camera access is not supported in this browser.')
+        else navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then((cameraStream) => { stream = cameraStream; video.srcObject = stream }).catch(() => showCameraError('Camera access is off. Allow permission to scan your plant live.'))
+
+        const interval = window.setInterval(() => { if (monitoring) confidence.textContent = Number(confidence.textContent) >= 97 ? 91 : Number(confidence.textContent) + 1 }, 2200)
+        toggle.addEventListener('click', () => { monitoring = !monitoring; tag.textContent = monitoring ? 'Monitoring...' : 'Paused'; tag.className = monitoring ? 'monitoring-tag' : 'paused-tag'; state.textContent = monitoring ? 'Live' : 'Paused'; toggle.innerHTML = monitoring ? '<span>Ⅱ</span>Pause Monitoring' : '<span>▶</span>Resume Monitoring' })
+        window.addEventListener('beforeunload', () => { window.clearInterval(interval); stream?.getTracks().forEach((track) => track.stop()) })
+      })()
+    }, { once: true })
+  </script>
+
+  <script type="module" src="TANIMTRACK/script.js?v=route-transition-2"></script>
+  <script type="module" src="js/app.js?v=privacy-consent-v2"></script>
+</body>
+
+</html>
