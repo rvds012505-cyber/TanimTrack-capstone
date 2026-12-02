@@ -7,6 +7,7 @@ start_app_session();
 $pages = [
     'profile-setup' => __DIR__ . '/../profile-setup.html',
     'scanner' => __DIR__ . '/../dashboard.html',
+    'plant-monitoring' => __DIR__ . '/../plant-monitoring.html',
     'dashboard' => __DIR__ . '/../TanimTrack Dashboard/index (1).html',
     'dist-profile-setup' => __DIR__ . '/../dist/profile-setup.html',
     'dist-scanner' => __DIR__ . '/../dist/dashboard.html',

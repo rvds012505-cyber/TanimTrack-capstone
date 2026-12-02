@@ -1,0 +1,23 @@
+FROM node:22-alpine AS frontend
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM php:8.3-apache
+ENV PORT=10000
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates libcurl4-openssl-dev libonig-dev \
+    && docker-php-ext-install curl fileinfo mbstring pdo_mysql \
+    && a2enmod rewrite \
+    && printf 'upload_max_filesize=6M\npost_max_size=8M\n' > /usr/local/etc/php/conf.d/tanodbukid.ini \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY deploy/render-apache.conf /etc/apache2/sites-available/000-default.conf
+RUN printf 'Listen ${PORT}\n' > /etc/apache2/ports.conf
+COPY --from=frontend /app/dist/ /var/www/html/
+COPY api/ /var/www/html/api/
+RUN mkdir -p /var/www/html/uploads/profile /var/www/html/uploads/reports /var/www/html/uploads/plant-scans \
+    && chown -R www-data:www-data /var/www/html/uploads
+EXPOSE 10000
