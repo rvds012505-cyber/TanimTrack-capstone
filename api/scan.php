@@ -61,8 +61,8 @@ if (!is_string($mimeType) || !in_array($mimeType, $allowedTypes, true) || $image
     json_response(['success' => false, 'message' => 'Upload a valid JPG, PNG, or WebP crop image.'], 415);
 }
 
-require_once __DIR__ . '/gemini-scan.php';
-$result = gemini_scan($upload['tmp_name'], $mimeType, $language);
+require_once __DIR__ . '/plant-classifier.php';
+$result = classify_plant_image($upload['tmp_name'], $mimeType, $language);
 if (
     !is_array($result)
     || ($result['success'] ?? false) !== true
