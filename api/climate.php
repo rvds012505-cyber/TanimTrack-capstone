@@ -134,7 +134,7 @@ function climate_fetch_open_meteo(float $latitude, float $longitude): array
 
     if (!is_string($responseBody) || $httpStatus < 200 || $httpStatus >= 300) {
         error_log('TanimTrack Open-Meteo request failed: HTTP ' . $httpStatus . ($curlError !== '' ? ' ' . $curlError : ''));
-        throw new RuntimeException('Weather provider is temporarily unavailable.');
+        throw new RuntimeException('Weather provider is temporarily unavailable.', $httpStatus);
     }
 
     try {
@@ -440,15 +440,34 @@ try {
     $refreshDue = $lastFetchTimestamp === false || time() - $lastFetchTimestamp >= $refreshInterval;
     $refreshError = null;
     $refreshed = false;
-    if ($refreshDue) {
+    // Serialize refresh requests and back off when the upstream is unavailable.
+    $retryPath = sys_get_temp_dir() . '/tanimtrack-weather-' . hash('sha256', $location . ':' . $latitude . ':' . $longitude);
+    $retryFile = $refreshDue ? @fopen($retryPath, 'c+') : false;
+    if ($refreshDue && is_resource($retryFile) && flock($retryFile, LOCK_EX | LOCK_NB)
+        && time() >= (int) stream_get_contents($retryFile)) {
+        $retryDelay = $refreshInterval;
         try {
             $payload = climate_fetch_open_meteo((float) $latitude, (float) $longitude);
             climate_upsert($pdo, $payload, (float) $latitude, (float) $longitude);
             $refreshed = true;
         } catch (Throwable $error) {
             error_log('TanimTrack climate refresh failed: ' . $error->getMessage());
-            $refreshError = 'Live weather refresh failed. Showing the latest saved snapshot, if available.';
+            $retryDelay = $error->getCode() === 429 ? 900 : 60;
+            $refreshError = $error->getCode() === 429
+                ? 'Weather provider is rate limited. Showing the latest saved snapshot, if available.'
+                : 'Live weather refresh failed. Showing the latest saved snapshot, if available.';
         }
+    }
+
+    if (isset($retryDelay)) {
+        rewind($retryFile);
+        ftruncate($retryFile, 0);
+        fwrite($retryFile, (string) (time() + $retryDelay));
+    } elseif ($refreshDue) {
+        $refreshError = 'Weather refresh is waiting to retry. Showing the latest saved snapshot, if available.';
+    }
+    if (is_resource($retryFile)) {
+        fclose($retryFile);
     }
 
     $result = climate_load_database($pdo);

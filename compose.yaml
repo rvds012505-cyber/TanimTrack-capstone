@@ -10,6 +10,7 @@ services:
       - /app/node_modules
     environment:
       TANODBUKID_BACKEND_URL: http://backend:8000
+      VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
       VITE_LIVE_ANALYSIS_INTERVAL_MS: ${VITE_LIVE_ANALYSIS_INTERVAL_MS:-7000}
     ports:
       - "5173:5173"
@@ -31,12 +32,15 @@ services:
       context: .
       dockerfile: Dockerfile.backend
     environment:
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TURNSTILE_REQUIRED: ${TURNSTILE_REQUIRED:-0}
       TANODBUKID_DEV_OTP: ${TANODBUKID_DEV_OTP:-0}
       TANODBUKID_DB_HOST: database
       TANODBUKID_DB_NAME: tanodbukid_db
       TANODBUKID_DB_USER: tanodbukid
       TANODBUKID_DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in your private .env file}
-      TANODBUKID_AI_URL: http://ai:8080/predict
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
       TANODBUKID_AI_CHAT_URL: http://ai:8080/chat
       TANODBUKID_AI_FERTILIZER_URL: http://ai:8080/fertilizer-recommendation
       TEXTBEE_BASE_URL: ${TEXTBEE_BASE_URL:-https://api.textbee.dev/api/v1}

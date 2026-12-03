@@ -4,6 +4,8 @@ declare(strict_types=1);
 require __DIR__ . '/common.php';
 
 require_method('POST');
+require_once __DIR__ . '/turnstile.php';
+verify_turnstile('login');
 $data = read_json_request();
 
 $identifier = is_string($data['identifier'] ?? null)

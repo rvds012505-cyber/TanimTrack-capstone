@@ -4,6 +4,8 @@ declare(strict_types=1);
 require __DIR__ . '/sms-service.php';
 
 require_method('POST');
+require_once __DIR__ . '/turnstile.php';
+verify_turnstile('register');
 $data = read_json_request();
 
 $firstName = trim(is_string($data['first_name'] ?? null) ? $data['first_name'] : '');

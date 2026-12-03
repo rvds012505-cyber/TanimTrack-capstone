@@ -1,3 +1,4 @@
+import { protectedFetch } from './turnstile.js'
 (() => {
   'use strict'
 
@@ -205,7 +206,9 @@
   async function requestAuth(endpoint, body) {
     let response
     try {
-      response = await fetch(new URL(endpoint, apiBaseUrl), {
+      const action = endpoint === 'login.php' ? 'login' : endpoint === 'register.php' ? 'register' : null
+      const send = action ? (url, options) => protectedFetch(url, options, action) : fetch
+      response = await send(new URL(endpoint, apiBaseUrl), {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

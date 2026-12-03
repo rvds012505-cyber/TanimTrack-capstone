@@ -7517,6 +7517,10 @@
       <span class="home-indicator" aria-hidden="true"></span>
     </main>
   </div>
+  <script type="module">
+    import { protectedFetch } from '../js/turnstile.js'
+    window.tanimTrackScanFetch = protectedFetch
+  </script>
   <script>
     (() => {
       window.TanimTrackLogout = async () => {
@@ -9534,12 +9538,12 @@
           formData.append('scan_image', selectedScanFile, selectedScanFile.name || 'crop-image.jpg');
           formData.append('language', window.TanimTrackI18n?.getLanguage() || 'English');
           try {
-            const response = await fetch('/api/scan.php', {
+            const response = await window.tanimTrackScanFetch('/api/scan.php', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { Accept: 'application/json' },
               body: formData
-            });
+            }, 'scan');
             let result;
             try {
               result = await response.json();

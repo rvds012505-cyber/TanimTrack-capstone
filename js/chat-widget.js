@@ -1,3 +1,4 @@
+import { protectedFetch } from './turnstile.js'
 (() => {
   'use strict'
 
@@ -372,7 +373,7 @@
     async function requestApi(url, options = {}) {
       let response
       try {
-        response = await fetch(url, { credentials: 'same-origin', ...options })
+        response = await (url === '/api/scan.php' ? (target, init) => protectedFetch(target, init, 'scan') : fetch)(url, { credentials: 'same-origin', ...options })
       } catch {
         throw new Error('Could not reach TanimTrack AI. Check your connection and retry.')
       }
