@@ -9,8 +9,8 @@ const CLIMATE_LOCATION = 'Sta. Maria, Bulacan, Philippines';
 const CLIMATE_TIMEZONE = 'Asia/Manila';
 const CLIMATE_REFRESH_INTERVAL = 600;
 const CLIMATE_HISTORY_INTERVAL = 1800;
-const CLIMATE_LATITUDE_DEFAULT = 14.797891;
-const CLIMATE_LONGITUDE_DEFAULT = 120.921790;
+const CLIMATE_LATITUDE_DEFAULT = 14.82;
+const CLIMATE_LONGITUDE_DEFAULT = 120.96;
 const PAGASA_WARNINGS_URL = 'https://www.pagasa.dost.gov.ph/weather';
 
 function climate_location_name(): string
@@ -113,7 +113,12 @@ function climate_fetch_open_meteo(float $latitude, float $longitude): array
         'forecast_days' => 7,
         'timezone' => CLIMATE_TIMEZONE,
     ], '', '&', PHP_QUERY_RFC3986);
-    $url = 'https://api.open-meteo.com/v1/forecast?' . $query;
+    $apiKey = trim((string) getenv('OPEN_METEO_API_KEY'));
+    $host = $apiKey === '' ? 'api.open-meteo.com' : 'customer-api.open-meteo.com';
+    $url = 'https://' . $host . '/v1/forecast?' . $query;
+    if ($apiKey !== '') {
+        $url .= '&apikey=' . rawurlencode($apiKey);
+    }
 
     $curl = curl_init($url);
     if ($curl === false) {
@@ -130,6 +135,9 @@ function climate_fetch_open_meteo(float $latitude, float $longitude): array
     $responseBody = curl_exec($curl);
     $httpStatus = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     $curlError = curl_error($curl);
+    if ($apiKey !== '') {
+        $curlError = str_replace([$apiKey, rawurlencode($apiKey)], '[redacted]', $curlError);
+    }
     curl_close($curl);
 
     if (!is_string($responseBody) || $httpStatus < 200 || $httpStatus >= 300) {

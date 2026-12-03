@@ -2092,3 +2092,13 @@ html[data-dashboard-layout="compact"] body > :is(.modal-backdrop, .notifications
     transition: none;
   }
 }
+
+/* A photo result replaces the live summary card on the scanner screen. */
+.scanner-page #live-scan-view:has(#scan-analysis-view:not([hidden]) #analysis-unavailable:not([hidden])) > .analysis-card {
+  display: none;
+}
+
+html[data-dashboard-layout="desktop"] .scanner-page #live-scan-view > #scan-analysis-view:not([hidden]) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}

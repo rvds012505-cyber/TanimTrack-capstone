@@ -4,10 +4,10 @@ declare(strict_types=1);
 function gemini_scan(string $path, string $mimeType, string $language): array
 {
     $key = trim((string) getenv('GEMINI_API_KEY'));
-    $model = trim((string) getenv('GEMINI_MODEL')) ?: 'gemini-2.5-flash';
+    $model = trim((string) getenv('GEMINI_MODEL')) ?: 'gemini-3.5-flash-lite';
     if ($key === '' || preg_match('/^[a-zA-Z0-9.-]+$/D', $model) !== 1) {
         error_log('TanimTrack Gemini scan configuration is missing or invalid.');
-        json_response(['success' => false, 'message' => 'The AI scanner is temporarily unavailable.'], 503);
+        json_response(['success' => false, 'message' => 'The AI scanner needs a server-side Gemini API key and supported model.'], 503);
     }
 
     $prompt = <<<'PROMPT'
@@ -81,10 +81,25 @@ PROMPT;
     if ($bytes === false) {
         json_response(['success' => false, 'message' => 'Unable to read the uploaded image.'], 400);
     }
+    $properties = [];
+    foreach (['plant_name', 'detected_issue'] as $field) {
+        $properties[$field] = ['type' => ['string', 'null']];
+    }
+    foreach (['identification_explanation', 'analysis', 'health_status', 'plant_health',
+        'leaf_condition', 'growth_stage', 'disease_risk', 'discoloration', 'severity', 'confidence'] as $field) {
+        $properties[$field] = ['type' => 'string'];
+    }
+    foreach (['alternative_identifications', 'visible_symptoms', 'possible_causes',
+        'recommendations', 'prevention_tips'] as $field) {
+        $properties[$field] = ['type' => 'array', 'items' => ['type' => 'string']];
+    }
+    $properties['needs_verification'] = ['type' => 'boolean'];
+    $schema = ['type' => 'object', 'properties' => $properties, 'required' => array_keys($properties)];
+
     $payload = ['contents' => [['parts' => [
         ['text' => $prompt . "\nWrite free text in " . $language . '. Keep controlled values in English.'],
         ['inlineData' => ['mimeType' => $mimeType, 'data' => base64_encode($bytes)]],
-    ]]], 'generationConfig' => ['responseMimeType' => 'application/json']];
+    ]]], 'generationConfig' => ['responseMimeType' => 'application/json', 'responseJsonSchema' => $schema]];
     $request = curl_init('https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent');
     curl_setopt_array($request, [
         CURLOPT_POST => true,
@@ -103,8 +118,15 @@ PROMPT;
     if (!is_string($body) || $status !== 200) {
         $detail = is_string($body) ? substr(str_replace($key, '[redacted]', $body), 0, 1500) : $error;
         error_log('TanimTrack Gemini scan HTTP ' . $status . ': ' . str_replace(["\r", "\n"], ' ', $detail));
-        json_response(['success' => false, 'message' => 'The AI scanner is temporarily unavailable. Please try again.'],
-            $timedOut ? 504 : ($status === 429 ? 429 : 503));
+        [$code, $message] = match (true) {
+            $timedOut => [504, 'Gemini took too long to respond. Try again.'],
+            $status === 429 => [429, 'Gemini quota or rate limit reached. Try again later.'],
+            $status === 401 || $status === 403 || str_contains($detail, 'API_KEY_INVALID') =>
+                [503, 'Gemini rejected the server credentials. Check the Gemini API key.'],
+            $status === 404 => [503, 'Gemini could not find the configured model. Check GEMINI_MODEL.'],
+            default => [503, 'Gemini could not analyze the image right now. Try again.'],
+        };
+        json_response(['success' => false, 'message' => $message], $code);
     }
 
     $response = json_decode($body, true);

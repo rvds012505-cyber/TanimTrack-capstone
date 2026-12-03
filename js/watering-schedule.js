@@ -842,10 +842,6 @@ if (wateringScreen) {
       location.hash = button.dataset.screenRoute || ''
     })
   })
-  $('#watering-notifications').addEventListener('click', () => {
-    document.getElementById('notifications-button')?.click()
-  })
-  $('#watering-profile').addEventListener('click', () => { location.hash = 'profile' })
   window.addEventListener('focus', () => {
     void loadCount()
     if (location.hash === '#watering') void loadSchedule({ auto: false })
