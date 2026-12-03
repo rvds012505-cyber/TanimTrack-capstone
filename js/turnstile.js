@@ -15,10 +15,11 @@ function loadTurnstile() {
     }
     const timer = setTimeout(fail, 10000)
     script.onerror = fail
-    script.onload = () => window.turnstile?.ready(() => {
+    script.onload = () => {
+      if (!window.turnstile?.render) return fail()
       clearTimeout(timer)
       resolve(window.turnstile)
-    })
+    }
     document.head.append(script)
   })
   return scriptPromise
