@@ -1,4 +1,4 @@
-import { protectedFetch } from './turnstile.js'
+import { mountInlineTurnstile, protectedFetch } from './turnstile.js'
 (() => {
   'use strict'
 
@@ -46,12 +46,18 @@ import { protectedFetch } from './turnstile.js'
     return `<div class="field"><label for="${id}" class="label">${label}</label><div class="password-row"><input id="${id}" name="${id}" class="input" type="password" autocomplete="${autocomplete}" required><button type="button" class="password-toggle" data-toggle-password="${id}">Show</button></div></div>`
   }
 
+  let authChallenge
+
   function authLayout(content) {
+    authChallenge?.dispose()
+    authChallenge = null
     stopResendCooldown()
     landingApp.hidden = true
     authApp.hidden = false
     setAuthLanguage(state.route !== 'reset')
     pageCard.innerHTML = `<p id="auth-feedback" class="auth-feedback" role="alert" hidden></p>${content}`
+    const form = pageCard.querySelector('form[data-auth-form]')
+    if (form) authChallenge = mountInlineTurnstile(form)
     bindEvents()
     if (state.route === 'reset') window.TanimTrackI18n?.translate(authApp)
     window.scrollTo(0, 0)
@@ -205,17 +211,21 @@ import { protectedFetch } from './turnstile.js'
 
   async function requestAuth(endpoint, body) {
     let response
+    const action = endpoint === 'login.php' ? 'login' : endpoint === 'register.php' ? 'register' : null
+    const inline = action ? authChallenge : null
+    const token = inline?.takeToken()
+    const send = action && !inline ? (url, options) => protectedFetch(url, options, action) : fetch
     try {
-      const action = endpoint === 'login.php' ? 'login' : endpoint === 'register.php' ? 'register' : null
-      const send = action ? (url, options) => protectedFetch(url, options, action) : fetch
       response = await send(new URL(endpoint, apiBaseUrl), {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(token ? { 'X-Turnstile-Token': token } : {}) },
         body: JSON.stringify(body)
       })
     } catch {
       throw new Error('Unable to contact the authentication server. Check that the PHP server is running.')
+    } finally {
+      inline?.reset()
     }
 
     let result

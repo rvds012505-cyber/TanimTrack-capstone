@@ -68,3 +68,57 @@ export async function protectedFetch(url, options, action) {
   headers.set('X-Turnstile-Token', await tokenPromise)
   return fetch(url, { ...options, headers })
 }
+
+export function mountInlineTurnstile(form) {
+  if (!siteKey) return null
+
+  const slot = document.createElement('div')
+  slot.style.cssText = 'display:flex;justify-content:center;margin:16px 0'
+  const forgot = form.querySelector('a[href="#reset"]')
+  const anchor = forgot?.parentElement ?? form.querySelector('button[type="submit"]')
+  anchor.before(slot)
+
+  let client
+  let widgetId
+  let token
+  let disposed = false
+  const clear = () => { token = undefined }
+
+  loadTurnstile().then((turnstile) => {
+    if (disposed || !slot.isConnected) return
+    client = turnstile
+    widgetId = client.render(slot, {
+      sitekey: siteKey,
+      action: form.dataset.authForm,
+      theme: 'dark',
+      size: 'flexible',
+      appearance: 'always',
+      'response-field': false,
+      'refresh-expired': 'auto',
+      callback: (value) => { token = value },
+      'expired-callback': clear,
+      'timeout-callback': clear,
+      'error-callback': clear,
+    })
+  }).catch(() => {
+    if (!disposed) slot.textContent = 'Could not load the security check. Reload the page to retry.'
+  })
+
+  return {
+    takeToken() {
+      if (!token) throw new Error('Complete the Cloudflare security check and try again.')
+      const value = token
+      clear()
+      return value
+    },
+    reset() {
+      clear()
+      if (!disposed && widgetId !== undefined) client.reset(widgetId)
+    },
+    dispose() {
+      disposed = true
+      clear()
+      if (widgetId !== undefined) client.remove(widgetId)
+    },
+  }
+}
