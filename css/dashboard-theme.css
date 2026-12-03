@@ -1361,7 +1361,6 @@ html[data-dashboard-layout="desktop"] :is(
 }
 
 html[data-dashboard-layout="desktop"] .app-shell.community-route > .new-bottom-nav,
-html[data-dashboard-layout="desktop"] .app-shell.new-route:has(#watering-screen.active) > .new-bottom-nav,
 html[data-dashboard-layout="desktop"] .app-shell.new-route:has(#reports-screen.active) > .new-bottom-nav {
   display: none !important;
 }
@@ -2091,14 +2090,4 @@ html[data-dashboard-layout="compact"] body > :is(.modal-backdrop, .notifications
   .dashboard-theme-switch-track > span {
     transition: none;
   }
-}
-
-/* A photo result replaces the live summary card on the scanner screen. */
-.scanner-page #live-scan-view:has(#scan-analysis-view:not([hidden]) #analysis-unavailable:not([hidden])) > .analysis-card {
-  display: none;
-}
-
-html[data-dashboard-layout="desktop"] .scanner-page #live-scan-view > #scan-analysis-view:not([hidden]) {
-  grid-column: 1 / -1;
-  min-width: 0;
 }

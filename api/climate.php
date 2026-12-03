@@ -9,8 +9,8 @@ const CLIMATE_LOCATION = 'Sta. Maria, Bulacan, Philippines';
 const CLIMATE_TIMEZONE = 'Asia/Manila';
 const CLIMATE_REFRESH_INTERVAL = 600;
 const CLIMATE_HISTORY_INTERVAL = 1800;
-const CLIMATE_LATITUDE_DEFAULT = 14.82;
-const CLIMATE_LONGITUDE_DEFAULT = 120.96;
+const CLIMATE_LATITUDE_DEFAULT = 14.797891;
+const CLIMATE_LONGITUDE_DEFAULT = 120.921790;
 const PAGASA_WARNINGS_URL = 'https://www.pagasa.dost.gov.ph/weather';
 
 function climate_location_name(): string
@@ -113,12 +113,7 @@ function climate_fetch_open_meteo(float $latitude, float $longitude): array
         'forecast_days' => 7,
         'timezone' => CLIMATE_TIMEZONE,
     ], '', '&', PHP_QUERY_RFC3986);
-    $apiKey = trim((string) getenv('OPEN_METEO_API_KEY'));
-    $host = $apiKey === '' ? 'api.open-meteo.com' : 'customer-api.open-meteo.com';
-    $url = 'https://' . $host . '/v1/forecast?' . $query;
-    if ($apiKey !== '') {
-        $url .= '&apikey=' . rawurlencode($apiKey);
-    }
+    $url = 'https://api.open-meteo.com/v1/forecast?' . $query;
 
     $curl = curl_init($url);
     if ($curl === false) {
@@ -135,14 +130,11 @@ function climate_fetch_open_meteo(float $latitude, float $longitude): array
     $responseBody = curl_exec($curl);
     $httpStatus = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
     $curlError = curl_error($curl);
-    if ($apiKey !== '') {
-        $curlError = str_replace([$apiKey, rawurlencode($apiKey)], '[redacted]', $curlError);
-    }
     curl_close($curl);
 
     if (!is_string($responseBody) || $httpStatus < 200 || $httpStatus >= 300) {
         error_log('TanimTrack Open-Meteo request failed: HTTP ' . $httpStatus . ($curlError !== '' ? ' ' . $curlError : ''));
-        throw new RuntimeException('Weather provider is temporarily unavailable.', $httpStatus);
+        throw new RuntimeException('Weather provider is temporarily unavailable.');
     }
 
     try {
@@ -448,34 +440,15 @@ try {
     $refreshDue = $lastFetchTimestamp === false || time() - $lastFetchTimestamp >= $refreshInterval;
     $refreshError = null;
     $refreshed = false;
-    // Serialize refresh requests and back off when the upstream is unavailable.
-    $retryPath = sys_get_temp_dir() . '/tanimtrack-weather-' . hash('sha256', $location . ':' . $latitude . ':' . $longitude);
-    $retryFile = $refreshDue ? @fopen($retryPath, 'c+') : false;
-    if ($refreshDue && is_resource($retryFile) && flock($retryFile, LOCK_EX | LOCK_NB)
-        && time() >= (int) stream_get_contents($retryFile)) {
-        $retryDelay = $refreshInterval;
+    if ($refreshDue) {
         try {
             $payload = climate_fetch_open_meteo((float) $latitude, (float) $longitude);
             climate_upsert($pdo, $payload, (float) $latitude, (float) $longitude);
             $refreshed = true;
         } catch (Throwable $error) {
             error_log('TanimTrack climate refresh failed: ' . $error->getMessage());
-            $retryDelay = $error->getCode() === 429 ? 900 : 60;
-            $refreshError = $error->getCode() === 429
-                ? 'Weather provider is rate limited. Showing the latest saved snapshot, if available.'
-                : 'Live weather refresh failed. Showing the latest saved snapshot, if available.';
+            $refreshError = 'Live weather refresh failed. Showing the latest saved snapshot, if available.';
         }
-    }
-
-    if (isset($retryDelay)) {
-        rewind($retryFile);
-        ftruncate($retryFile, 0);
-        fwrite($retryFile, (string) (time() + $retryDelay));
-    } elseif ($refreshDue) {
-        $refreshError = 'Weather refresh is waiting to retry. Showing the latest saved snapshot, if available.';
-    }
-    if (is_resource($retryFile)) {
-        fclose($retryFile);
     }
 
     $result = climate_load_database($pdo);

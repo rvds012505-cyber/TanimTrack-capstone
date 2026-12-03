@@ -4,8 +4,6 @@ declare(strict_types=1);
 require __DIR__ . '/common.php';
 
 require_method('POST');
-require_once __DIR__ . '/turnstile.php';
-verify_turnstile('scan');
 start_app_session();
 $sessionUser = session_user();
 if ($sessionUser === null) {
@@ -61,8 +59,67 @@ if (!is_string($mimeType) || !in_array($mimeType, $allowedTypes, true) || $image
     json_response(['success' => false, 'message' => 'Upload a valid JPG, PNG, or WebP crop image.'], 415);
 }
 
-require_once __DIR__ . '/gemini-scan.php';
-$result = gemini_scan($upload['tmp_name'], $mimeType, $language);
+$aiUrl = getenv('TANODBUKID_AI_URL') ?: 'http://ai:8080/predict';
+$curlFile = new CURLFile($upload['tmp_name'], $mimeType, 'crop-image');
+$request = curl_init($aiUrl);
+if ($request === false) {
+    error_log('TanimTrack scanner could not initialize the AI request.');
+    json_response(['success' => false, 'message' => 'The AI scanner is temporarily unavailable.'], 503);
+}
+
+curl_setopt_array($request, [
+    CURLOPT_POST => true,
+    CURLOPT_POSTFIELDS => ['image' => $curlFile, 'language' => $language],
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CONNECTTIMEOUT => 5,
+    CURLOPT_TIMEOUT => 120,
+    CURLOPT_HTTPHEADER => ['Accept: application/json'],
+]);
+$responseBody = curl_exec($request);
+$status = (int) curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+$curlErrorNumber = curl_errno($request);
+$curlError = curl_error($request);
+curl_close($request);
+
+if (!is_string($responseBody)) {
+    if ($curlErrorNumber === CURLE_OPERATION_TIMEDOUT) {
+        error_log('TanimTrack AI request timed out.');
+        json_response(['success' => false, 'message' => 'The AI scanner timed out. Please try again.'], 504);
+    }
+    error_log('TanimTrack AI request failed: ' . ($curlError !== '' ? $curlError : 'no response'));
+    json_response(['success' => false, 'message' => 'The AI scanner is temporarily unavailable. Please try again.'], 503);
+}
+
+if ($status < 200 || $status >= 300) {
+    $upstreamError = json_decode($responseBody, true);
+    $upstreamDetail = is_array($upstreamError) ? ($upstreamError['detail'] ?? null) : null;
+    $configuredErrorMessages = [
+        'The Gemini API is not configured. Add a Gemini API key to the private environment file.' => 'Gemini API configuration is missing. Check the private server configuration.',
+        'The AI scanner is not configured correctly.' => 'Gemini authentication failed. Check the private server configuration.',
+        'The configured Gemini model is unavailable.' => 'The configured Gemini model is unavailable. Check GEMINI_MODEL.',
+        'The AI scanner is temporarily unavailable.' => 'Gemini is temporarily unavailable. Please try again.',
+    ];
+    if ($status === 503 && is_string($upstreamDetail) && isset($configuredErrorMessages[$upstreamDetail])) {
+        json_response(['success' => false, 'message' => $configuredErrorMessages[$upstreamDetail]], 503);
+    }
+
+    $upstreamMessages = [
+        413 => [413, 'The image is too large to analyze.'],
+        415 => [415, 'Upload a valid JPG, PNG, or WebP plant image.'],
+        429 => [429, 'The AI scanner is rate limited. Please wait and try again.'],
+        502 => [502, 'Gemini returned an incomplete analysis. Please retry.'],
+        503 => [503, 'Gemini is temporarily unavailable. Please try again.'],
+        504 => [504, 'The AI scanner timed out. Please try again.'],
+    ];
+    if (isset($upstreamMessages[$status])) {
+        [$responseStatus, $message] = $upstreamMessages[$status];
+        json_response(['success' => false, 'message' => $message], $responseStatus);
+    }
+    error_log('TanimTrack AI request failed with HTTP status ' . $status . '.');
+    json_response(['success' => false, 'message' => 'The AI scanner is temporarily unavailable. Please try again.'], 503);
+}
+
+$result = json_decode($responseBody, true);
 if (
     !is_array($result)
     || ($result['success'] ?? false) !== true
@@ -124,9 +181,6 @@ foreach (['alternative_identifications', 'visible_symptoms', 'possible_causes', 
         }
     }
 }
-
-$result['possible_issues'] = $result['detected_issue'] === null ? [] : [$result['detected_issue']];
-$result['care_recommendations'] = $result['recommendations'];
 
 if ($plantId !== '' || $persistScan === '1') {
     $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];

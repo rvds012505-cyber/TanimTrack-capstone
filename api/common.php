@@ -98,31 +98,21 @@ function pdo_connection(): PDO
         return $pdo;
     }
 
-    $host = getenv('DB_HOST') ?: (getenv('TANODBUKID_DB_HOST') ?: '127.0.0.1');
-    $port = getenv('DB_PORT') ?: '3306';
-    $database = getenv('DB_NAME') ?: (getenv('TANODBUKID_DB_NAME') ?: 'tanodbukid_db');
-    $username = getenv('DB_USER') ?: (getenv('TANODBUKID_DB_USER') ?: 'root');
-    $password = getenv('DB_PASSWORD');
-    if ($password === false) {
-        $password = getenv('TANODBUKID_DB_PASSWORD') ?: '';
-    }
-
-    $options = [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_EMULATE_PREPARES => false,
-    ];
-    if (getenv('DB_TLS') === '1') {
-        $options[PDO::MYSQL_ATTR_SSL_CA] = getenv('DB_SSL_CA') ?: '/etc/ssl/certs/ca-certificates.crt';
-        $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
-    }
+    $host = getenv('TANODBUKID_DB_HOST') ?: '127.0.0.1';
+    $database = getenv('TANODBUKID_DB_NAME') ?: 'tanodbukid_db';
+    $username = getenv('TANODBUKID_DB_USER') ?: 'root';
+    $password = getenv('TANODBUKID_DB_PASSWORD') ?: '';
 
     try {
         $pdo = new PDO(
-            "mysql:host={$host};port={$port};dbname={$database};charset=utf8mb4",
+            "mysql:host={$host};dbname={$database};charset=utf8mb4",
             $username,
             $password,
-            $options
+            [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ]
         );
     } catch (PDOException $error) {
         error_log('TanimTrack database connection failed: ' . $error->getMessage());

@@ -1198,13 +1198,13 @@
           let result
           let unavailableReason = ''
           try {
-            const response = await (await import('./js/turnstile.js')).protectedFetch('/api/scan.php', {
+            const response = await fetch('/api/scan.php', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { Accept: 'application/json' },
               body: formData,
               signal: controller.signal
-            }, 'scan')
+            })
             try {
               result = await response.json()
             } catch {
@@ -1683,13 +1683,13 @@
             controller.abort()
           }, 125000)
           const request = (async () => {
-            const response = await (await import('./js/turnstile.js')).protectedFetch('/api/scan.php', {
+            const response = await fetch('/api/scan.php', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { Accept: 'application/json' },
               body: formData,
               signal: controller.signal
-            }, 'scan')
+            })
             let result
             try {
               result = await response.json()

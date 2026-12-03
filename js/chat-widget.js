@@ -1,4 +1,3 @@
-import { protectedFetch } from './turnstile.js'
 (() => {
   'use strict'
 
@@ -278,7 +277,7 @@ import { protectedFetch } from './turnstile.js'
     launcher.setAttribute('aria-label', 'Open TanimTrack AI')
     launcher.setAttribute('aria-controls', 'ai-chat')
     launcher.setAttribute('aria-expanded', 'false')
-    launcher.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3.2A7.5 7.5 0 1 1 20 11.5Z"/><path d="M9 11.5h7"/></svg>'
+    launcher.innerHTML = '<span aria-hidden="true">◌</span>'
 
     state.panel = panel
     state.launcher = launcher
@@ -373,7 +372,7 @@ import { protectedFetch } from './turnstile.js'
     async function requestApi(url, options = {}) {
       let response
       try {
-        response = await (url === '/api/scan.php' ? (target, init) => protectedFetch(target, init, 'scan') : fetch)(url, { credentials: 'same-origin', ...options })
+        response = await fetch(url, { credentials: 'same-origin', ...options })
       } catch {
         throw new Error('Could not reach TanimTrack AI. Check your connection and retry.')
       }

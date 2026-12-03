@@ -1,5 +1,4 @@
 .app-shell.new-route:has(#watering-screen.active){max-width:390px}
-.app-shell.new-route:has(#watering-screen.active)>.new-bottom-nav{display:none!important}
 .watering-screen{box-sizing:border-box;min-height:100dvh;padding:8px 9px calc(78px + env(safe-area-inset-bottom));background:#f7f9f6;color:#25332a;font-family:Manrope,system-ui,sans-serif}
 .watering-screen *{box-sizing:border-box}
 .watering-header{display:flex;align-items:center;gap:8px;margin:-8px -9px 10px;padding:11px 13px 10px;background:#f7f9f6}
