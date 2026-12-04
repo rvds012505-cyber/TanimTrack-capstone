@@ -1,6 +1,7 @@
 """PlantVillage leaf screening. Model by Rodayna Emad Mohamed, CC BY-SA 4.0."""
 import io
 import json
+import logging
 import os
 import secrets
 from threading import Lock
@@ -16,6 +17,7 @@ MAX_BYTES = 5 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 20_000_000
 MODEL_CARD = "https://huggingface.co/rodynaemad/plant-disease-dinov2-small"
 FRUIT_MODEL_CARD = "https://huggingface.co/mKartux/BanNano-model"
+logger = logging.getLogger("uvicorn.error")
 FRUIT_NAMES = (
     "Apple", "Banana", "Bell pepper", "Bitter gourd", "Capsicum", "Carrot",
     "Cucumber", "Mango", "Okra", "Orange", "Potato", "Strawberry", "Tomato",
@@ -75,7 +77,10 @@ def analyze(content: bytes):
     fruit_model.invoke()
     fruit_scores = fruit_model.get_tensor(fruit_output)[0]
     runner_up, best_fruit = np.argsort(fruit_scores)[-2:]
-    if fruit_scores[best_fruit] < 0.60 or fruit_scores[best_fruit] - fruit_scores[runner_up] < 0.25:
+    score = float(fruit_scores[best_fruit])
+    margin = score - float(fruit_scores[runner_up])
+    logger.info("Fruit screening: top class=%d score=%.3f margin=%.3f", best_fruit, score, margin)
+    if score < 0.60 or margin < 0.25:
         return {"label": None, "model_card": MODEL_CARD}
 
     condition = "Possible fruit spoilage" if best_fruit >= len(FRUIT_NAMES) else "Fresh-looking fruit"
