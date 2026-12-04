@@ -691,7 +691,34 @@ async function handler(req, res) {
       if (data.gardening_profile !== undefined) { if (!data.gardening_profile || typeof data.gardening_profile !== 'object' || Array.isArray(data.gardening_profile)) errors.gardening_profile = 'Submit valid gardening profile information.'; else add('gardening_profile', JSON.stringify(data.gardening_profile)); }
       if (data.notification_preferences && typeof data.notification_preferences === 'object') { for (const key of ['daily_weather_notifications', 'daily_weather_sms']) if (key in data.notification_preferences) { if (typeof data.notification_preferences[key] !== 'boolean') errors[key] = 'Choose whether this notification is enabled.'; else add(key, data.notification_preferences[key]); } }
       if (Object.keys(errors).length) return send(res, 422, { success: false, message: 'Please correct the highlighted profile information.', errors });
-      if (updates.length) { if (data.gardening_profile !== undefined) updates[updates.findIndex((value) => value.startsWith('gardening_profile='))] = `gardening_profile=$${values.indexOf(JSON.stringify(data.gardening_profile)) + 1}::jsonb`; updates.push(`profile_setup_completed_at=COALESCE(profile_setup_completed_at, CURRENT_TIMESTAMP)`); await pool.query(`UPDATE users SET ${updates.join(', ')} WHERE id=$${values.length + 1}`, [...values, user.id]); }
+      if (updates.length) {
+        if (data.gardening_profile !== undefined) {
+          const field = updates.findIndex((value) => value.startsWith('gardening_profile='));
+          updates[field] += '::jsonb';
+        }
+        updates.push('profile_setup_completed_at=COALESCE(profile_setup_completed_at, CURRENT_TIMESTAMP)');
+        const client = await pool.connect();
+        let discardClient = false;
+        try {
+          await client.query('BEGIN');
+          await client.query("SELECT set_config('tanimtrack.profile_user_id', $1, true)", [String(user.id)]);
+          const updated = await client.query(
+            `UPDATE users SET ${updates.join(', ')} WHERE id=$${values.length + 1}`,
+            [...values, user.id],
+          );
+          if (updated.rowCount !== 1) throw new Error('Profile update did not affect the authenticated user');
+          await client.query('COMMIT');
+        } catch (error) {
+          try {
+            await client.query('ROLLBACK');
+          } catch {
+            discardClient = true;
+          }
+          throw error;
+        } finally {
+          client.release(discardClient);
+        }
+      }
       const result = await pool.query('SELECT id, full_name, respondent_name, email, mobile_number, age, gender, barangay, municipality, province, farm_location, gardening_profile, preferred_language, daily_weather_notifications, daily_weather_sms, created_at, profile_picture FROM users WHERE id=$1 LIMIT 1', [user.id]);
       const plants = await pool.query('SELECT name FROM plants WHERE user_id=$1 ORDER BY created_at DESC, id DESC', [user.id]);
       return send(res, 200, { success: true, profile: profilePayload(result.rows[0], plants.rows), login_required: false });
