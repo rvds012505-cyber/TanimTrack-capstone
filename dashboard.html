@@ -488,7 +488,7 @@
       function scanHistoryAnalysisResult(result) {
         const plantName = typeof result?.plant_name === 'string' ? result.plant_name : null
         return {
-          summary: plantName ? `${plantName}: ${result.plant_health}` : result.plant_health,
+          summary: scanHistorySummary(plantName, result.plant_health, result),
           healthStatus: result.health_status,
           plantHealth: result.plant_health,
           leafCondition: result.leaf_condition,
@@ -505,6 +505,13 @@
           preventionTips: result.prevention_tips,
           needsVerification: result.needs_verification
         }
+      }
+
+      function scanHistorySummary(plantName, health, analysis) {
+        if (['fruit', 'vegetable'].includes(analysis.plant_part) && typeof analysis.analysis === 'string') {
+          return analysis.analysis.split('. ')[0]
+        }
+        return plantName ? `${plantName}: ${health}` : health
       }
 
       async function persistSelectedScan(result = null, unavailableReason = '') {
@@ -776,7 +783,7 @@
             imageUrl: scan.image_url,
             analysisStatus: 'complete',
             analysisResult: {
-              summary: scan.plant_name ? `${scan.plant_name}: ${health}` : health,
+              summary: scanHistorySummary(scan.plant_name, health, analysis),
               healthStatus: scan.health_status,
               plantHealth: health,
               leafCondition: analysis.leaf_condition,
