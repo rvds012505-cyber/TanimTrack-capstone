@@ -49,12 +49,18 @@ function classify_plant_image(string $path, string $mimeType, string $language):
         [$plant, $condition] = array_map(static fn(string $part): string => trim(str_replace('_', ' ', $part)), explode('___', $label, 2));
     }
     $healthy = $condition === 'healthy';
-    $issue = $healthy ? null : $condition;
+    $fruit = $plant !== null && ($prediction['kind'] ?? null) === 'fruit';
+    $issue = $healthy || ($fruit && $condition === 'Fresh-looking fruit') ? null : $condition;
     $filipino = $language === 'Filipino';
     $retake = $filipino ? 'Kunan nang malinaw ang isang dahon sa natural na liwanag.' : 'Take a clear photo of one leaf in natural light.';
     $explanation = $plant === null
         ? ($filipino ? 'Hindi matukoy ang halaman o kondisyon mula sa larawang ito.' : 'Unable to identify a supported leaf with sufficient confidence.')
         : ($filipino ? 'Ito ang pinakamalapit na tugma sa mga dahong kasama sa PlantVillage classifier.' : 'This is the closest match among the PlantVillage leaf classes.');
+    if ($fruit) {
+        $explanation = $issue === null
+            ? ($filipino ? 'Mukhang sariwa ang bunga sa larawan. Suriin ang dahon para malaman ang kondisyon ng halaman.' : 'The fruit looks fresh in this photo. Scan a leaf to assess the plant.')
+            : ($filipino ? 'May posibleng pagkabulok sa bunga. Suriin ang bunga at dahon para matukoy ang sanhi.' : 'The fruit shows possible spoilage. Inspect the fruit and leaves to determine the cause.');
+    }
     return [
         'success' => true,
         'plant_name' => $plant,
@@ -72,9 +78,9 @@ function classify_plant_image(string $path, string $mimeType, string $language):
         'analysis' => $explanation,
         'needs_verification' => true,
         'visible_symptoms' => [],
-        'possible_causes' => $issue === null ? [] : [$issue],
-        'recommendations' => $plant === null ? [] : [$retake],
+        'possible_causes' => $fruit || $issue === null ? [] : [$issue],
+        'recommendations' => [$retake],
         'prevention_tips' => [],
-        'provider' => 'PlantVillage DINOv2',
+        'provider' => $fruit ? 'BanNano fruit classifier' : 'PlantVillage DINOv2',
     ];
 }
