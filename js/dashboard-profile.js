@@ -15,7 +15,7 @@
   const avatar = document.querySelector('header .avatar')
   const profileAvatar = document.querySelector('#profile-screen .profile-avatar')
   const communityAvatar = document.querySelector('.community-avatar')
-  const profilePicturePattern = /^uploads\/profile\/[a-f0-9]{32}\.(?:jpg|png|webp)$/i
+  const profilePicturePattern = /^(?:uploads\/profile|profile-pictures\/users\/\d+)\/[a-f0-9]{32}\.(?:jpg|png|webp)$/i
   const barangays = [
     'Bagbaguin', 'Balasing', 'Buenavista', 'Bulac', 'Camangyanan', 'Catmon',
     'Caypombo', 'Caysio', 'Guyong', 'Lalakhan', 'Mag-asawang Sapa',
@@ -59,7 +59,8 @@
       return
     }
 
-    const imageUrl = new URL(path, projectBaseUrl)
+    const source = path.startsWith('profile-pictures/') ? 'api/profile-picture.php' : path
+    const imageUrl = new URL(source, projectBaseUrl)
     imageUrl.searchParams.set('v', Date.now().toString())
     const image = document.createElement('img')
     image.className = 'profile-avatar-image'
@@ -260,6 +261,10 @@
     const file = pictureInput.files && pictureInput.files[0]
     pictureInput.value = ''
     if (!file || uploadingPicture) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+      showPictureFeedback('Choose a JPG, PNG, or WebP image no larger than 4 MB.', true)
+      return
+    }
 
     uploadingPicture = true
     pictureInput.disabled = true

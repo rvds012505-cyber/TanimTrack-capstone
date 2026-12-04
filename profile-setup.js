@@ -58,8 +58,9 @@
   }
 
   function profilePictureUrl(path) {
-    if (typeof path !== 'string' || !/^uploads\/profile\/[a-f0-9]{32}\.(?:jpg|png|webp)$/i.test(path)) return ''
-    const url = new URL(path, new URL('/', window.location.origin))
+    if (typeof path !== 'string' || !/^(?:uploads\/profile|profile-pictures\/users\/\d+)\/[a-f0-9]{32}\.(?:jpg|png|webp)$/i.test(path)) return ''
+    const source = path.startsWith('profile-pictures/') ? 'api/profile-picture.php' : path
+    const url = new URL(source, new URL('/', window.location.origin))
     url.searchParams.set('v', Date.now().toString())
     return url.href
   }
@@ -143,7 +144,7 @@
   }
 
   function renderStepOne() {
-    return `<div class="profile-photo-wrap"><button type="button" class="profile-avatar-button" data-action="choose-photo" aria-label="Upload optional profile photo">${renderAvatar()}<span class="profile-camera-badge" aria-hidden="true">▣</span></button><input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden><div class="profile-upload-text">Upload profile photo <span class="optional-label">(optional)</span></div><div class="profile-upload-hint">JPG, PNG, WebP · Max 5MB</div></div><div class="profile-form"><label class="profile-field"><span class="field-label">Barangay <span class="asterisk">*</span></span><select class="profile-input profile-select${state.errors.barangay ? ' has-error' : ''}" name="barangay" data-field="barangay" required aria-required="true"><option value="">Select your barangay</option>${BARANGAYS.map(barangay => `<option value="${escapeHtml(barangay)}" ${state.data.barangay === barangay ? 'selected' : ''}>${escapeHtml(barangay)}</option>`).join('')}</select>${fieldError('barangay')}</label>${inputField('Municipality', 'municipality', { readonly: true, required: true })}${inputField('Province', 'province', { readonly: true, required: true })}</div>${state.errors.general ? `<p class="form-feedback error" role="alert">${escapeHtml(state.errors.general)}</p>` : ''}${state.saveError ? `<p class="form-feedback error" role="alert">${escapeHtml(state.saveError)}</p>` : ''}<button type="button" class="profile-continue-button" data-action="finish" ${state.saving ? 'disabled' : ''}>${state.saving ? 'SAVING…' : 'COMPLETE REGISTRATION'}</button>`
+    return `<div class="profile-photo-wrap"><button type="button" class="profile-avatar-button" data-action="choose-photo" aria-label="Upload optional profile photo">${renderAvatar()}<span class="profile-camera-badge" aria-hidden="true">▣</span></button><input id="photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden><div class="profile-upload-text">Upload profile photo <span class="optional-label">(optional)</span></div><div class="profile-upload-hint">JPG, PNG, WebP · Max 4 MB</div></div><div class="profile-form"><label class="profile-field"><span class="field-label">Barangay <span class="asterisk">*</span></span><select class="profile-input profile-select${state.errors.barangay ? ' has-error' : ''}" name="barangay" data-field="barangay" required aria-required="true"><option value="">Select your barangay</option>${BARANGAYS.map(barangay => `<option value="${escapeHtml(barangay)}" ${state.data.barangay === barangay ? 'selected' : ''}>${escapeHtml(barangay)}</option>`).join('')}</select>${fieldError('barangay')}</label>${inputField('Municipality', 'municipality', { readonly: true, required: true })}${inputField('Province', 'province', { readonly: true, required: true })}</div>${state.errors.general ? `<p class="form-feedback error" role="alert">${escapeHtml(state.errors.general)}</p>` : ''}${state.saveError ? `<p class="form-feedback error" role="alert">${escapeHtml(state.saveError)}</p>` : ''}<button type="button" class="profile-continue-button" data-action="finish" ${state.saving ? 'disabled' : ''}>${state.saving ? 'SAVING…' : 'COMPLETE REGISTRATION'}</button>`
   }
 
   function render() {
@@ -205,8 +206,8 @@
     const file = input.files && input.files[0]
     input.value = ''
     if (!file) return
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
-      state.saveError = 'Choose a JPG, PNG, or WebP image no larger than 5MB.'
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
+      state.saveError = 'Choose a JPG, PNG, or WebP image no larger than 4 MB.'
       render()
       return
     }

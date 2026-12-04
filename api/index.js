@@ -3,7 +3,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pool } = require('./node-db');
-const { uploadObject, deleteObject } = require('./node-storage');
+const { uploadObject, createSignedUrl, deleteObject } = require('./node-storage');
 const { otpSettings, otp, textbeeRequest, sendSms } = require('./node-sms');
 const { verifyTurnstile } = require('./node-turnstile');
 const { processReminders } = require('./node-reminder-worker');
@@ -46,7 +46,7 @@ async function multipartBody(req) {
         const name = disposition[1];
         const filename = headers.match(/filename="([^"]*)"/i)?.[1];
         const type = headers.match(/Content-Type:\s*([^\r\n]+)/i)?.[1]?.trim() || 'application/octet-stream';
-        if (filename) file = { filename, type, data: content };
+        if (filename) file = { name: disposition[1], filename, type, data: content };
         else fields[name] = content.toString('utf8');
       }
     }
@@ -55,20 +55,62 @@ async function multipartBody(req) {
   return { fields, file };
 }
 
+const profileBarangays = new Set([
+  'Bagbaguin', 'Balasing', 'Buenavista', 'Bulac', 'Camangyanan', 'Catmon', 'Caypombo',
+  'Caysio', 'Guyong', 'Lalakhan', 'Mag-asawang Sapa', 'Mahabang Parang', 'Manggahan',
+  'Parada', 'Poblacion', 'Pulong Buhangin', 'San Gabriel', 'San Jose Patag',
+  'San Vicente', 'Silangan', 'Sta. Clara', 'Sta. Cruz', 'Tabing Bakod', 'Tumana',
+]);
+const profileBucket = () => process.env.SUPABASE_SCAN_BUCKET || 'plant-scans';
+const ownsProfilePicture = (picture, userId) =>
+  /^profile-pictures\/users\/\d+\/[a-f0-9]{32}\.(?:jpg|png|webp)$/.test(picture || '') &&
+  picture.startsWith(`profile-pictures/users/${userId}/`);
+
+function profileImageType(data) {
+  if (data.subarray(0, 3).equals(Buffer.from('ffd8ff', 'hex'))) return 'image/jpeg';
+  if (data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
+  if (data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+async function withProfileUpdate(userId, update) {
+  const client = await pool.connect();
+  let discardClient = false;
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('tanimtrack.profile_user_id', $1, true)", [String(userId)]);
+    const result = await update(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discardClient = true;
+    }
+    throw error;
+  } finally {
+    client.release(discardClient);
+  }
+}
+
 function profilePayload(row, plants = []) {
   let gardeningProfile = row.gardening_profile;
   if (typeof gardeningProfile === 'string') {
     try { gardeningProfile = JSON.parse(gardeningProfile); } catch { gardeningProfile = {}; }
   }
   if (!gardeningProfile || typeof gardeningProfile !== 'object' || Array.isArray(gardeningProfile)) gardeningProfile = {};
-  const location = row.barangay && row.municipality && row.province
-    ? `Barangay ${row.barangay}, ${row.municipality}, ${row.province}.`
-    : (row.farm_location || null);
+  const knownBarangay = profileBarangays.has(row.barangay);
+  const municipality = row.municipality || (knownBarangay ? 'Santa Maria' : null);
+  const province = row.province || (knownBarangay ? 'Bulacan' : null);
+  const location = row.barangay && municipality && province
+    ? `Barangay ${row.barangay}, ${municipality}, ${province}.`
+    : (row.farm_location || [row.barangay, municipality, province].filter(Boolean).join(', ') || null);
   return {
     id: Number(row.id), full_name: row.full_name, respondent_name: row.respondent_name || null,
     email: row.email, mobile_number: row.mobile_number, age: row.age === null ? null : Number(row.age),
-    gender: row.gender || null, barangay: row.barangay || null, municipality: row.municipality || null,
-    province: row.province || null, location, plants: plants.map((plant) => plant.name),
+    gender: row.gender || null, barangay: row.barangay || null, municipality,
+    province, location, plants: plants.map((plant) => plant.name),
     gardening_profile: gardeningProfile, preferred_language: row.preferred_language === 'English' ? 'English' : 'Filipino',
     notification_preferences: { daily_weather_notifications: Boolean(row.daily_weather_notifications), daily_weather_sms: Boolean(row.daily_weather_sms) },
     sms_notifications_available: Boolean(process.env.TEXTBEE_API_KEY && process.env.TEXTBEE_DEVICE_ID),
@@ -670,9 +712,59 @@ async function handler(req, res) {
       if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
       const data=await body(req),action=String(data.action||''),key=String(user.id);if(action==='send'){const mobile=normalizeMobile(data.mobile_number);if(!mobile)return send(res,422,{success:false,message:'Enter a valid Philippine mobile number.'});const current=(await pool.query('SELECT mobile_number FROM users WHERE id=$1',[user.id])).rows[0];if(!current)return send(res,401,{success:false,message:'Your session has expired.'});if(current.mobile_number===mobile)return send(res,422,{success:false,message:'This is already your current phone number.'});if((await pool.query('SELECT id FROM users WHERE mobile_number=$1 AND id<>$2',[mobile,user.id])).rows[0])return send(res,409,{success:false,message:'The new phone number is already linked to another account.'});const code=otp();phoneChallenges.set(key,{mobile,hash:await bcrypt.hash(code,12),expires:Date.now()+otpSettings().expiry*60000,attempts:0});try{await sendSms(mobile,`Your TanimTrack phone-change code is ${code}. It expires in ${otpSettings().expiry} minutes.`);}catch(error){phoneChallenges.delete(key);return send(res,503,{success:false,message:'Phone number verification is currently unavailable.'});}return send(res,200,{success:true,message:'A verification code was requested.',expires_in_seconds:otpSettings().expiry*60,resend_after_seconds:otpSettings().cooldown});}if(action==='verify'){const challenge=phoneChallenges.get(key),code=String(data.otp||'');if(!challenge||challenge.expires<Date.now()||challenge.attempts>=otpSettings().maxAttempts||!/^[0-9]{6}$/.test(code)){phoneChallenges.delete(key);return send(res,422,{success:false,message:'The verification code is invalid or has expired.'});}challenge.attempts++;if(!(await bcrypt.compare(code,challenge.hash)))return send(res,422,{success:false,message:'The verification code is invalid or has expired.'});const updated=await pool.query('UPDATE users SET mobile_number=$1 WHERE id=$2 AND NOT EXISTS (SELECT 1 FROM users WHERE mobile_number=$1 AND id<>$2) RETURNING mobile_number',[challenge.mobile,user.id]);if(!updated.rows[0])return send(res,409,{success:false,message:'The new phone number is already linked to another account.'});phoneChallenges.delete(key);return send(res,200,{success:true,mobile_number:updated.rows[0].mobile_number});}return send(res,422,{success:false,message:'Choose a valid phone verification action.'});
     }
-    if (endpoint === 'profile' && ['GET', 'PUT'].includes(req.method)) {
+    if (endpoint === 'profile-picture' && req.method === 'GET') {
       const user = await currentUser(req);
       if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
+      const { rows: [account] } = await pool.query('SELECT profile_picture FROM users WHERE id=$1', [user.id]);
+      if (!ownsProfilePicture(account?.profile_picture, user.id)) {
+        return send(res, 404, { success: false, message: 'Profile photo not found.' });
+      }
+      const url = await createSignedUrl(profileBucket(), account.profile_picture, 60);
+      if (!url) return send(res, 503, { success: false, message: 'Profile photo storage is unavailable.' });
+      res.writeHead(302, { Location: url, 'Cache-Control': 'private, no-store' });
+      return res.end();
+    }
+    if (endpoint === 'profile' && ['GET', 'POST', 'PUT'].includes(req.method)) {
+      const user = await currentUser(req);
+      if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
+      if (req.method === 'POST') {
+        if (!/^multipart\/form-data\s*;/i.test(req.headers['content-type'] || '')) {
+          return send(res, 415, { success: false, message: 'Upload a JPG, PNG, or WebP profile photo.' });
+        }
+        const { file } = await multipartBody(req);
+        const type = file?.name === 'profile_picture' ? profileImageType(file.data) : null;
+        if (!type || type !== file.type) {
+          return send(res, 415, { success: false, message: 'Upload a valid JPG, PNG, or WebP profile photo.' });
+        }
+        if (file.data.length > 4 * 1024 * 1024) {
+          return send(res, 413, { success: false, message: 'The profile photo must be 4 MB or smaller.' });
+        }
+        const bucket = profileBucket();
+        const storage = await uploadObject(bucket, `profile-pictures/users/${user.id}`, type, file.data);
+        if (!storage.configured) {
+          return send(res, 503, { success: false, message: 'Profile photo storage is unavailable.' });
+        }
+        const removePhoto = async (path) => {
+          try {
+            if (await deleteObject(bucket, path)) return;
+          } catch {}
+          console.error('Profile photo cleanup failed.');
+        };
+        let previousPath;
+        try {
+          previousPath = await withProfileUpdate(user.id, async (client) => {
+            const { rows: [account] } = await client.query('SELECT profile_picture FROM users WHERE id=$1 FOR UPDATE', [user.id]);
+            const updated = await client.query('UPDATE users SET profile_picture=$1 WHERE id=$2', [storage.path, user.id]);
+            if (updated.rowCount !== 1) throw new Error('Profile photo update did not affect the authenticated user');
+            return account?.profile_picture;
+          });
+        } catch (error) {
+          await removePhoto(storage.path);
+          throw error;
+        }
+        if (ownsProfilePicture(previousPath, user.id)) await removePhoto(previousPath);
+        return send(res, 200, { success: true, profile_picture: storage.path });
+      }
       if (req.method === 'GET') {
         const result = await pool.query('SELECT id, full_name, respondent_name, email, mobile_number, age, gender, barangay, municipality, province, farm_location, gardening_profile, preferred_language, daily_weather_notifications, daily_weather_sms, created_at, profile_picture FROM users WHERE id=$1 LIMIT 1', [user.id]);
         if (!result.rows[0]) return send(res, 401, { success: false, message: 'Your session has expired. Please sign in again.' }, { 'Set-Cookie': clearSessionCookie() });
@@ -686,6 +778,15 @@ async function handler(req, res) {
       const add = (column, value) => { values.push(value); updates.push(`${column}=$${values.length}`); };
       if (Object.prototype.hasOwnProperty.call(data, 'full_name')) { const value = String(data.full_name || '').trim(); if (!value || value.length > 150) errors.full_name = 'Enter a name no longer than 150 characters.'; else add('full_name', value); }
       for (const [key, max] of [['barangay', 80], ['gender', 32]]) if (Object.prototype.hasOwnProperty.call(data, key)) { const value = data[key] === null ? null : String(data[key]).trim(); if (value && value.length > max) errors[key] = 'Enter a valid value.'; else add(key, value || null); }
+      if (Object.prototype.hasOwnProperty.call(data, 'barangay')) {
+        const barangay = typeof data.barangay === 'string' ? data.barangay.trim() : '';
+        if (!profileBarangays.has(barangay)) errors.barangay = 'Select a barangay in Santa Maria, Bulacan.';
+        else {
+          add('municipality', 'Santa Maria');
+          add('province', 'Bulacan');
+          add('farm_location', `Barangay ${barangay}, Santa Maria, Bulacan`);
+        }
+      }
       if (Object.prototype.hasOwnProperty.call(data, 'preferred_language')) { if (!['English', 'Filipino'].includes(data.preferred_language)) errors.preferred_language = 'Choose English or Filipino.'; else add('preferred_language', data.preferred_language); }
       if (Object.prototype.hasOwnProperty.call(data, 'age')) { const value = data.age === null ? null : Number(data.age); if (value !== null && (!Number.isInteger(value) || value < 13 || value > 120)) errors.age = 'Age must be a whole number from 13 to 120.'; else add('age', value); }
       if (data.gardening_profile !== undefined) { if (!data.gardening_profile || typeof data.gardening_profile !== 'object' || Array.isArray(data.gardening_profile)) errors.gardening_profile = 'Submit valid gardening profile information.'; else add('gardening_profile', JSON.stringify(data.gardening_profile)); }
@@ -697,27 +798,13 @@ async function handler(req, res) {
           updates[field] += '::jsonb';
         }
         updates.push('profile_setup_completed_at=COALESCE(profile_setup_completed_at, CURRENT_TIMESTAMP)');
-        const client = await pool.connect();
-        let discardClient = false;
-        try {
-          await client.query('BEGIN');
-          await client.query("SELECT set_config('tanimtrack.profile_user_id', $1, true)", [String(user.id)]);
+        await withProfileUpdate(user.id, async (client) => {
           const updated = await client.query(
             `UPDATE users SET ${updates.join(', ')} WHERE id=$${values.length + 1}`,
             [...values, user.id],
           );
           if (updated.rowCount !== 1) throw new Error('Profile update did not affect the authenticated user');
-          await client.query('COMMIT');
-        } catch (error) {
-          try {
-            await client.query('ROLLBACK');
-          } catch {
-            discardClient = true;
-          }
-          throw error;
-        } finally {
-          client.release(discardClient);
-        }
+        });
       }
       const result = await pool.query('SELECT id, full_name, respondent_name, email, mobile_number, age, gender, barangay, municipality, province, farm_location, gardening_profile, preferred_language, daily_weather_notifications, daily_weather_sms, created_at, profile_picture FROM users WHERE id=$1 LIMIT 1', [user.id]);
       const plants = await pool.query('SELECT name FROM plants WHERE user_id=$1 ORDER BY created_at DESC, id DESC', [user.id]);
