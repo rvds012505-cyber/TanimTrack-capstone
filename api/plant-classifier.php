@@ -49,21 +49,33 @@ function classify_plant_image(string $path, string $mimeType, string $language):
         [$plant, $condition] = array_map(static fn(string $part): string => trim(str_replace('_', ' ', $part)), explode('___', $label, 2));
     }
     $healthy = $condition === 'healthy';
-    $fruit = $plant !== null && ($prediction['kind'] ?? null) === 'fruit';
-    $issue = $healthy || ($fruit && $condition === 'Fresh-looking fruit') ? null : $condition;
+    $kind = $plant === null ? null : ($prediction['kind'] ?? 'leaf');
+    $fruit = in_array($kind, ['fruit', 'vegetable'], true);
+    $issue = $healthy || ($fruit && $condition === 'Fresh-looking ' . $kind) ? null : $condition;
     $filipino = $language === 'Filipino';
     $retake = $filipino ? 'Kunan nang malinaw ang isang dahon sa natural na liwanag.' : 'Take a clear photo of one leaf in natural light.';
     $explanation = $plant === null
         ? ($filipino ? 'Hindi matukoy ang halaman o kondisyon mula sa larawang ito.' : 'Unable to identify a supported leaf with sufficient confidence.')
         : ($filipino ? 'Ito ang pinakamalapit na tugma sa mga dahong kasama sa PlantVillage classifier.' : 'This is the closest match among the PlantVillage leaf classes.');
     if ($fruit) {
+        $produce = $kind === 'vegetable' ? 'vegetable' : 'fruit';
         $explanation = $issue === null
-            ? ($filipino ? 'Mukhang sariwa ang bunga sa larawan. Suriin ang dahon para malaman ang kondisyon ng halaman.' : 'The fruit looks fresh in this photo. Scan a leaf to assess the plant.')
-            : ($filipino ? 'May posibleng pagkabulok sa bunga. Suriin ang bunga at dahon para matukoy ang sanhi.' : 'The fruit shows possible spoilage. Inspect the fruit and leaves to determine the cause.');
+            ? ($filipino ? 'Mukhang sariwa ang ani sa larawan. Suriin ang dahon para malaman ang kondisyon ng halaman.' : "The $produce looks fresh in this photo. Scan a leaf to assess the plant.")
+            : ($filipino ? 'May posibleng pagkabulok sa ani. Suriin ang ani at dahon para matukoy ang sanhi.' : "The $produce shows possible spoilage. Inspect the produce and leaves to determine the cause.");
+    } elseif (($prediction['reason'] ?? null) === 'low_image_detail') {
+        $explanation = $filipino ? 'Hindi matukoy. Mangyaring kumuha ng mas malinaw na larawan.' : 'Unable to identify the plant. Please take a clearer photo.';
     }
     return [
         'success' => true,
         'plant_name' => $plant,
+        'plant_part' => $kind,
+        'scientific_name' => match ($plant) {
+            'Tomato' => 'Solanum lycopersicum',
+            'Potato' => 'Solanum tuberosum',
+            'Mango' => 'Mangifera indica',
+            'Cucumber' => 'Cucumis sativus',
+            default => null,
+        },
         'alternative_identifications' => [],
         'identification_explanation' => $explanation,
         'detected_issue' => $issue,

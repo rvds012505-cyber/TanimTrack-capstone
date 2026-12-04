@@ -18,6 +18,7 @@ Image.MAX_IMAGE_PIXELS = 20_000_000
 MODEL_CARD = "https://huggingface.co/rodynaemad/plant-disease-dinov2-small"
 FRUIT_MODEL_CARD = "https://huggingface.co/mKartux/BanNano-model"
 logger = logging.getLogger("uvicorn.error")
+VEGETABLE_CLASSES = {2, 3, 4, 5, 6, 8, 10}
 FRUIT_NAMES = (
     "Apple", "Banana", "Bell pepper", "Bitter gourd", "Capsicum", "Carrot",
     "Cucumber", "Mango", "Okra", "Orange", "Potato", "Strawberry", "Tomato",
@@ -59,6 +60,12 @@ def analyze(content: bytes):
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as error:
         raise HTTPException(415, "Image could not be decoded.") from error
 
+    preview = np.asarray(rgb.convert("L").resize((128, 128)), dtype=np.float32)
+    edges = np.abs(preview[1:-1, :-2] + preview[1:-1, 2:] + preview[:-2, 1:-1]
+                   + preview[2:, 1:-1] - 4 * preview[1:-1, 1:-1])
+    if min(rgb.size) < 96 or np.std(preview) < 3 or np.percentile(edges, 95) < 2:
+        return {"label": None, "reason": "low_image_detail"}
+
     pixels = np.asarray(leaf, dtype=np.float32) / 255.0
     pixels -= np.array([0.485, 0.456, 0.406], dtype=np.float32)
     pixels /= np.array([0.229, 0.224, 0.225], dtype=np.float32)
@@ -70,7 +77,7 @@ def analyze(content: bytes):
     similarity = float(np.max(centroids @ vector) / max(float(np.linalg.norm(vector)), 1e-8))
     uncertain = similarity < meta["threshold"] or float(scores[best]) < 0.85
     if not uncertain:
-        return {"label": meta["labels"][best], "model_card": MODEL_CARD}
+        return {"label": meta["labels"][best], "kind": "leaf", "model_card": MODEL_CARD}
 
     fruit_pixels = np.asarray(rgb.resize((224, 224), Image.Resampling.BILINEAR), dtype=np.float32)
     fruit_model.set_tensor(fruit_input, fruit_pixels[None])
@@ -83,10 +90,12 @@ def analyze(content: bytes):
     if score < 0.60 or margin < 0.25:
         return {"label": None, "model_card": MODEL_CARD}
 
-    condition = "Possible fruit spoilage" if best_fruit >= len(FRUIT_NAMES) else "Fresh-looking fruit"
+    produce_index = best_fruit % len(FRUIT_NAMES)
+    kind = "vegetable" if produce_index in VEGETABLE_CLASSES else "fruit"
+    condition = f"Possible {kind} spoilage" if best_fruit >= len(FRUIT_NAMES) else f"Fresh-looking {kind}"
     return {
-        "label": f"{FRUIT_NAMES[best_fruit % len(FRUIT_NAMES)]}___{condition}",
-        "kind": "fruit",
+        "label": f"{FRUIT_NAMES[produce_index]}___{condition}",
+        "kind": kind,
         "model_card": FRUIT_MODEL_CARD,
     }
 

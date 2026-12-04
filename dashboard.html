@@ -1118,7 +1118,12 @@
             : `${result.detected_issue || 'A possible plant health concern was observed'}. This is not a confirmed diagnosis.`
         document.querySelector('#result-summary-icon').textContent = statusIcon
         document.querySelector('#result-health-summary').textContent = summaryParts.join(' ')
-        document.querySelector('#result-plant-name').textContent = result.plant_name || 'Not identified'
+        const partLabels = window.TanimTrackI18n?.getLanguage() === 'Filipino'
+          ? { leaf: 'Dahon', fruit: 'Prutas', vegetable: 'Gulay' }
+          : { leaf: 'Leaf', fruit: 'Fruit', vegetable: 'Vegetable' }
+        document.querySelector('#result-plant-name').textContent = [
+          result.plant_name || 'Not identified', result.scientific_name, partLabels[result.plant_part],
+        ].filter(Boolean).join(' · ')
         document.querySelector('#result-health-status').textContent = result.plant_health
         document.querySelector('#result-leaf-condition').textContent = result.leaf_condition
         document.querySelector('#result-growth-stage').textContent = result.growth_stage
