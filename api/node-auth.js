@@ -41,7 +41,7 @@ async function currentUser(req) {
   const actual = Buffer.from(signature);
   if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
   if (Date.now() - Number(issuedAt) > 1000 * 60 * 60 * 24 * 7) return null;
-  const result = await pool.query('SELECT id, full_name, role, profile_setup_completed_at FROM users WHERE id = $1 LIMIT 1', [userId]);
+  const result = await pool.query('SELECT id, full_name, role, preferred_language, profile_setup_completed_at FROM users WHERE id = $1 LIMIT 1', [userId]);
   return result.rows[0] || null;
 }
 

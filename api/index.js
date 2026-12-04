@@ -617,7 +617,19 @@ async function handler(req, res) {
           return send(res, 200, { success: true, plant: result.rows[0] });
         }
         const id = crypto.randomUUID();
-        const result = await featureQuery(user.id, 'INSERT INTO plants (id, user_id, name, species, location, planted_on, estimated_maturity_days) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *', [id, user.id, name, species || null, location || null, plantedOn, maturity]);
+        const result = await withAccountTransaction('tanimtrack.feature_user_id', user.id, async (client) => {
+          const created = await client.query('INSERT INTO plants (id, user_id, name, species, location, planted_on, estimated_maturity_days) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *', [id, user.id, name, species || null, location || null, plantedOn, maturity]);
+          const englishTitle = `Plant added: ${name}`;
+          const englishMessage = `${name} was added to your garden tracker.`;
+          const filipinoTitle = `Naidagdag ang halaman: ${name}`;
+          const filipinoMessage = `Naidagdag ang ${name} sa iyong talaan ng hardin.`;
+          await client.query(`INSERT INTO notifications
+            (user_id, notification_type, title, message, localized_content, related_module, related_plant_id, event_key)
+            VALUES ($1, 'plant_added', $2, $3, $4, 'plants', $5, $6)
+            ON CONFLICT (user_id, event_key) DO NOTHING`,
+          [user.id, englishTitle, englishMessage, JSON.stringify({ English: { title: englishTitle, message: englishMessage }, Filipino: { title: filipinoTitle, message: filipinoMessage } }), id, `plant-added:${id}`]);
+          return created;
+        });
         return send(res, 201, { success: true, plant: result.rows[0] });
       }
     }
@@ -665,16 +677,16 @@ async function handler(req, res) {
       const user = await currentUser(req);
       if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
       if (req.method === 'GET') {
-        const result = await pool.query(`SELECT a.id,a.user_id,u.full_name AS author_name,a.activity_type,a.activity_date,a.plant_id,a.title,a.details,a.related_plant,a.growth_stage,a.climate_risk,a.actions_taken,a.harvest_quantity,a.harvest_unit,a.created_at,a.updated_at
+        const result = await featureQuery(user.id, `SELECT a.id,a.user_id,u.full_name AS author_name,a.activity_type,a.activity_date,a.plant_id,a.title,a.details,a.related_plant,a.growth_stage,a.climate_risk,a.actions_taken,a.harvest_quantity,a.harvest_unit,a.created_at,a.updated_at
           FROM farm_activities a INNER JOIN users u ON u.id=a.user_id WHERE a.user_id=$1 ORDER BY a.activity_date DESC,a.created_at DESC,a.id DESC`, [user.id]);
         return send(res, 200, { success: true, activities: result.rows });
       }
       const data = await body(req); const normalized = normalizeActivity(data);
       if (normalized.errors) return send(res, 422, { success: false, message: 'Please correct the activity details.', errors: normalized.errors });
       const activity = normalized.activity;
-      if (activity.plant_id) { const plant = await pool.query('SELECT name FROM plants WHERE id=$1 AND user_id=$2 LIMIT 1', [activity.plant_id, user.id]); if (!plant.rows[0]) return send(res, 422, { success: false, message: 'Select a registered plant that belongs to your account.' }); activity.related_plant = plant.rows[0].name; }
+      if (activity.plant_id) { const plant = await featureQuery(user.id, 'SELECT name FROM plants WHERE id=$1 AND user_id=$2 LIMIT 1', [activity.plant_id, user.id]); if (!plant.rows[0]) return send(res, 422, { success: false, message: 'Select a registered plant that belongs to your account.' }); activity.related_plant = plant.rows[0].name; }
       const id = data.request_id || crypto.randomUUID();
-      const result = await pool.query(`INSERT INTO farm_activities (id,user_id,plant_id,activity_type,activity_date,title,details,related_plant,growth_stage,climate_risk,actions_taken,harvest_quantity,harvest_unit)
+      const result = await featureQuery(user.id, `INSERT INTO farm_activities (id,user_id,plant_id,activity_type,activity_date,title,details,related_plant,growth_stage,climate_risk,actions_taken,harvest_quantity,harvest_unit)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (id) DO UPDATE SET updated_at=CURRENT_TIMESTAMP RETURNING *`, [id,user.id,activity.plant_id,activity.activity_type,activity.activity_date,activity.title,activity.details,activity.related_plant,activity.growth_stage,activity.climate_risk,activity.actions_taken,activity.harvest_quantity,activity.harvest_unit]);
       return send(res, 200, { success: true, activity: result.rows[0] });
     }
@@ -682,9 +694,17 @@ async function handler(req, res) {
       const user = await currentUser(req);
       if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
       if (req.method === 'GET') {
-        const result = await featureQuery(user.id, `SELECT n.id,n.notification_type,n.title,n.message,n.related_module,n.related_record_id,n.related_plant_id,n.scheduled_at,n.is_read,n.is_completed,n.created_at,p.name AS plant_name
+        const result = await featureQuery(user.id, `SELECT n.id,n.notification_type,n.title,n.message,n.localized_content,n.related_module,n.related_record_id,n.related_plant_id,n.scheduled_at,n.is_read,n.is_completed,n.created_at,p.name AS plant_name
           FROM notifications n LEFT JOIN plants p ON p.user_id=n.user_id AND p.id=n.related_plant_id WHERE n.user_id=$1 AND n.dismissed_at IS NULL ORDER BY n.created_at DESC,n.id DESC LIMIT 50`, [user.id]);
-        return send(res, 200, { success: true, notifications: result.rows.map((row) => ({ id: Number(row.id), type: row.notification_type, title: row.title, message: row.message, module: row.related_module, related_record_id: row.related_record_id, plant_id: row.related_plant_id, scheduled_at: row.scheduled_at, is_read: Boolean(row.is_read), created_at: row.created_at, is_completed: Boolean(row.is_completed) })) });
+        const language = user.preferred_language === 'English' ? 'English' : 'Filipino';
+        return send(res, 200, { success: true, notifications: result.rows.map((row) => {
+          let localized = row.localized_content;
+          if (typeof localized === 'string') { try { localized = JSON.parse(localized); } catch { localized = null; } }
+          const content = localized && typeof localized === 'object' && localized[language] && typeof localized[language] === 'object'
+            ? localized[language]
+            : null;
+          return { id: Number(row.id), type: row.notification_type, title: typeof content?.title === 'string' ? content.title : row.title, message: typeof content?.message === 'string' ? content.message : row.message, module: row.related_module, related_record_id: row.related_record_id, plant_id: row.related_plant_id, scheduled_at: row.scheduled_at, is_read: Boolean(row.is_read), created_at: row.created_at, is_completed: Boolean(row.is_completed) };
+        }) });
       }
       const data = await body(req); const action = data.action; const id = Number(data.id);
       if (action === 'mark-all-read') { await featureQuery(user.id, "UPDATE notifications SET is_read='1' WHERE user_id=$1 AND is_read='0' AND dismissed_at IS NULL", [user.id]); return send(res, 200, { success: true }); }

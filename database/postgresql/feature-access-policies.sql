@@ -5,6 +5,8 @@ CREATE POLICY tanimtrack_app_notification_read ON public.notifications FOR SELEC
 CREATE POLICY tanimtrack_app_notification_update ON public.notifications FOR UPDATE TO tanimtrack_app
   USING (user_id::text = current_setting('tanimtrack.feature_user_id', true))
   WITH CHECK (user_id::text = current_setting('tanimtrack.feature_user_id', true));
+CREATE POLICY tanimtrack_app_notification_insert ON public.notifications FOR INSERT TO tanimtrack_app
+  WITH CHECK (user_id::text = current_setting('tanimtrack.feature_user_id', true));
 CREATE POLICY tanimtrack_app_feature_plants_read ON public.plants FOR SELECT TO tanimtrack_app
   USING (user_id::text = current_setting('tanimtrack.feature_user_id', true));
 CREATE POLICY tanimtrack_app_feature_scans_read ON public.plant_analysis_history FOR SELECT TO tanimtrack_app
