@@ -93,7 +93,7 @@
 .care-checklist-task-row {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 38%);
   align-items: start;
   gap: 12px;
 }
