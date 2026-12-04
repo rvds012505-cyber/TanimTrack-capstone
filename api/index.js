@@ -241,6 +241,132 @@ async function wateringReassess(userId,data) {
 }
 const phoneChallenges = new Map();
 
+function logRegistrationVerificationError(stage, error, rollbackError) {
+  const sqlstate = (failure) => {
+    const code = failure?.code;
+    return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
+  };
+  console.error(JSON.stringify({
+    event: 'registration_verification_failed',
+    route: '/api/verify-registration.php',
+    stage,
+    sqlstate: sqlstate(error),
+    rollback_failed: Boolean(rollbackError),
+    rollback_sqlstate: sqlstate(rollbackError),
+  }));
+}
+
+async function verifyRegistration(req, res) {
+  let stage = 'parse_request';
+  let client;
+  let transactionOpen = false;
+  let discardClient = false;
+  try {
+    let data;
+    try {
+      data = await body(req);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+    const mobile = normalizeMobile(data?.mobile_number);
+    const code = String(data?.otp || '');
+    if (!mobile || !/^[0-9]{6}$/.test(code)) {
+      return send(res, 422, { success: false, message: 'Please enter a valid mobile number and verification code.' });
+    }
+    const invalidCode = { success: false, message: 'The code is invalid or has expired.' };
+
+    stage = 'connect';
+    client = await pool.connect();
+    stage = 'begin';
+    await client.query('BEGIN');
+    transactionOpen = true;
+
+    stage = 'lock_otp';
+    const { rows: [row] } = await client.query(
+      `SELECT id, full_name, mobile_number, email, password_hash, otp_hash,
+              expires_at, privacy_policy_version, terms_version, consented_at
+       FROM registration_otps
+       WHERE mobile_number=$1 AND consumed_at IS NULL AND attempts<5
+       ORDER BY id DESC LIMIT 1 FOR UPDATE`,
+      [mobile],
+    );
+    if (!row || new Date(row.expires_at) <= new Date()) {
+      stage = 'rollback';
+      await client.query('ROLLBACK');
+      transactionOpen = false;
+      return send(res, 422, invalidCode);
+    }
+
+    stage = 'compare_otp';
+    if (!(await bcrypt.compare(code, row.otp_hash))) {
+      stage = 'record_failed_attempt';
+      const attempt = await client.query(
+        `UPDATE registration_otps SET attempts=attempts+1,
+           consumed_at=CASE WHEN attempts+1>=5 THEN CURRENT_TIMESTAMP ELSE consumed_at END
+         WHERE id=$1`,
+        [row.id],
+      );
+      if (attempt.rowCount !== 1) throw new Error('OTP attempt was not recorded');
+      stage = 'commit_failed_attempt';
+      await client.query('COMMIT');
+      transactionOpen = false;
+      return send(res, 422, invalidCode);
+    }
+
+    stage = 'create_user';
+    const { rows: [created] } = await client.query(
+      'INSERT INTO users (full_name,mobile_number,email,password_hash) VALUES ($1,$2,$3,$4) RETURNING id',
+      [row.full_name, row.mobile_number, row.email, row.password_hash],
+    );
+    if (!created) throw new Error('Account was not created');
+
+    stage = 'record_consents';
+    const consents = await client.query(
+      `INSERT INTO privacy_consents (user_id,policy_key,policy_version,accepted_at)
+       VALUES ($1,'privacy_policy',$2,$3),($1,'terms',$4,$3)`,
+      [created.id, row.privacy_policy_version, row.consented_at, row.terms_version],
+    );
+    if (consents.rowCount !== 2) throw new Error('Account consents were not recorded');
+
+    stage = 'consume_otp';
+    const consumed = await client.query(
+      'UPDATE registration_otps SET consumed_at=CURRENT_TIMESTAMP WHERE id=$1',
+      [row.id],
+    );
+    if (consumed.rowCount !== 1) throw new Error('OTP was not consumed');
+
+    stage = 'prepare_session';
+    const cookie = sessionCookie(created.id);
+    stage = 'commit_registration';
+    await client.query('COMMIT');
+    transactionOpen = false;
+    stage = 'send_response';
+    return send(res, 201, {
+      success: true,
+      message: 'Your phone number is verified. Complete your profile setup before signing in.',
+      profile_setup_required: true,
+    }, { 'Set-Cookie': cookie });
+  } catch (error) {
+    let rollbackError;
+    discardClient = stage === 'begin';
+    if (transactionOpen) {
+      try {
+        await client.query('ROLLBACK');
+      } catch (failure) {
+        rollbackError = failure;
+        discardClient = true;
+      }
+    }
+    logRegistrationVerificationError(stage, error, rollbackError);
+    if (!res.headersSent) {
+      return send(res, 500, { success: false, message: 'Unable to verify the code right now.' });
+    }
+    res.destroy();
+  } finally {
+    client?.release(discardClient);
+  }
+}
+
 async function handler(req, res) {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   const endpoint = pathname.split('/').pop().replace(/\.php$/, '');
@@ -255,7 +381,7 @@ async function handler(req, res) {
       const data=await body(req); const first=String(data.first_name||'').trim(),last=String(data.last_name||'').trim(),full=`${first} ${last}`.trim(),mobile=normalizeMobile(data.mobile_number),email=String(data.email||'').trim().toLowerCase(),password=String(data.password||''); const errors={}; if(!first||first.length>75)errors.first_name='Enter a valid first name.';if(!last||last.length>75)errors.last_name='Enter a valid last name.';if(!mobile)errors.mobile_number='Enter a valid Philippine mobile number.';if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254)errors.email='Enter a valid email address.';if(password.length<8||password.length>72||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)||!/[^\p{L}\p{N}\s]/u.test(password)||/\s/.test(password))errors.password='Password does not meet the account requirements.';if(data.accepted_privacy_policy!==true||data.accepted_terms!==true||data.privacy_policy_version!=='v2'||data.terms_version!=='v2')errors.policy_consent='Accept the current Privacy Policy and Terms.';if(Object.keys(errors).length)return send(res,422,{success:false,message:'Please correct the highlighted information.',errors}); if(!process.env.TEXTBEE_API_KEY||!process.env.TEXTBEE_DEVICE_ID)return send(res,503,{success:false,message:'SMS verification is not configured.'}); const duplicate=await pool.query('SELECT email,mobile_number FROM users WHERE email=$1 OR mobile_number=$2 LIMIT 1',[email,mobile]);if(duplicate.rows[0])return send(res,409,{success:false,message:'This account information is already registered.'});const settings=otpSettings();const recent=await pool.query("SELECT COUNT(*)::int count,MAX(created_at) latest FROM registration_otps WHERE mobile_number=$1 AND created_at>=CURRENT_TIMESTAMP-INTERVAL '1 hour'",[mobile]);if(recent.rows[0].count>=5)return send(res,429,{success:false,message:'Too many verification requests. Try again later.'});const code=otp();const hash=await bcrypt.hash(password,12),codeHash=await bcrypt.hash(code,12);const inserted=await pool.query(`INSERT INTO registration_otps (full_name,mobile_number,email,password_hash,otp_hash,expires_at,sms_status,privacy_policy_version,terms_version,consented_at) VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP+($6||' minutes')::interval,'pending','v2','v2',CURRENT_TIMESTAMP) RETURNING id`,[full,mobile,email,hash,codeHash,settings.expiry]);try{const sms=await sendSms(mobile,`Your TanimTrack registration code is ${code}. It expires in ${settings.expiry} minutes.`);await pool.query('UPDATE registration_otps SET sms_provider=$1,sms_status=$2,sms_batch_id=$3,sms_http_status=$4 WHERE id=$5',['textbee',sms.data.success?'dispatched':'accepted',sms.data.batch_id,sms.status,inserted.rows[0].id]);}catch(error){await pool.query('UPDATE registration_otps SET consumed_at=CURRENT_TIMESTAMP,sms_status=$1,sms_error_code=$2 WHERE id=$3',['failed',error.code,inserted.rows[0].id]);return send(res,502,{success:false,message:'Unable to send the verification code right now.'});}return send(res,200,{success:true,message:'Verification code requested.',mobile_number:mobile,expires_in_seconds:settings.expiry*60,resend_after_seconds:settings.cooldown});
     }
     if (endpoint === 'verify-registration' && req.method === 'POST') {
-      const data=await body(req),mobile=normalizeMobile(data.mobile_number),code=String(data.otp||'');if(!mobile||!/^[0-9]{6}$/.test(code))return send(res,422,{success:false,message:'Please enter a valid mobile number and verification code.'});const client=await pool.connect();try{await client.query('BEGIN');const row=(await client.query("SELECT * FROM registration_otps WHERE mobile_number=$1 AND consumed_at IS NULL AND attempts<5 ORDER BY id DESC LIMIT 1 FOR UPDATE",[mobile])).rows[0];if(!row||new Date(row.expires_at)<=new Date()){await client.query('ROLLBACK');return send(res,422,{success:false,message:'The code is invalid or has expired.'});}if(!(await bcrypt.compare(code,row.otp_hash))){await client.query('UPDATE registration_otps SET attempts=attempts+1,consumed_at=CASE WHEN attempts+1>=5 THEN CURRENT_TIMESTAMP ELSE consumed_at END WHERE id=$1',[row.id]);await client.query('COMMIT');return send(res,422,{success:false,message:'The code is invalid or has expired.'});}const created=(await client.query('INSERT INTO users (full_name,mobile_number,email,password_hash) VALUES ($1,$2,$3,$4) RETURNING id',[row.full_name,row.mobile_number,row.email,row.password_hash])).rows[0];await client.query("INSERT INTO privacy_consents (user_id,policy_key,policy_version,accepted_at) VALUES ($1,'privacy_policy',$2,$3),($1,'terms',$4,$3)",[created.id,row.privacy_policy_version,row.consented_at,row.terms_version]);await client.query('UPDATE registration_otps SET consumed_at=CURRENT_TIMESTAMP WHERE id=$1',[row.id]);await client.query('COMMIT');return send(res,201,{success:true,message:'Your phone number is verified. Complete your profile setup before signing in.',profile_setup_required:true},{'Set-Cookie':sessionCookie(created.id)});}catch(error){await client.query('ROLLBACK');return send(res,500,{success:false,message:'Unable to verify the code right now.'});}finally{client.release();}
+      return verifyRegistration(req, res);
     }
     if (endpoint === 'password-reset' && req.method === 'POST') {
       const data=await body(req),action=String(data.action||''),mobile=normalizeMobile(data.mobile_number);if(!mobile)return send(res,422,{success:false,message:'Enter a valid Philippine mobile number.'});const settings=otpSettings();if(action==='send'){const user=(await pool.query('SELECT id FROM users WHERE mobile_number=$1',[mobile])).rows[0];const generic={success:true,message:'If the number is registered, a reset code may arrive.',expires_in_seconds:settings.expiry*60,resend_after_seconds:settings.cooldown};if(!user)return send(res,200,generic);const code=otp(),hash=await bcrypt.hash(code,12);const row=(await pool.query("INSERT INTO password_reset_otps (user_id,code_hash,expires_at,last_sent_at,sms_status) VALUES ($1,$2,CURRENT_TIMESTAMP+($3||' minutes')::interval,CURRENT_TIMESTAMP,'pending') RETURNING id",[user.id,hash,settings.expiry])).rows[0];try{const sms=await sendSms(mobile,`Your TanimTrack password reset code is ${code}. It expires in ${settings.expiry} minutes.`);await pool.query('UPDATE password_reset_otps SET sms_provider=$1,sms_status=$2,sms_batch_id=$3,sms_http_status=$4 WHERE id=$5',['textbee',sms.data.success?'dispatched':'accepted',sms.data.batch_id,sms.status,row.id]);}catch(error){await pool.query('UPDATE password_reset_otps SET consumed_at=CURRENT_TIMESTAMP,sms_status=$1,sms_error_code=$2 WHERE id=$3',['failed',error.code,row.id]);}return send(res,200,generic);}if(action==='verify'){if(!/^[0-9]{6}$/.test(String(data.otp||'')))return send(res,422,{success:false,message:'Enter the six-digit reset code.'});const row=(await pool.query("SELECT r.* FROM password_reset_otps r JOIN users u ON u.id=r.user_id WHERE u.mobile_number=$1 AND r.consumed_at IS NULL ORDER BY r.id DESC LIMIT 1",[mobile])).rows[0];if(!row||new Date(row.expires_at)<=new Date()||!(await bcrypt.compare(String(data.otp),row.code_hash)))return send(res,422,{success:false,message:'The code is invalid or has expired.'});const token=crypto.randomBytes(32).toString('hex');await pool.query('UPDATE password_reset_otps SET consumed_at=CURRENT_TIMESTAMP,verified_token_hash=$1,verified_until=CURRENT_TIMESTAMP+INTERVAL \'5 minutes\' WHERE id=$2',[crypto.createHash('sha256').update(token).digest('hex'),row.id]);return send(res,200,{success:true,message:'The code is verified.',reset_token:token,expires_in_seconds:300});}if(action==='reset'){const password=String(data.password||''),token=String(data.reset_token||'');if(!/^[a-f0-9]{64}$/i.test(token)||password.length<8||password.length>72||!/[A-Z]/.test(password)||!/[a-z]/.test(password)||!/[0-9]/.test(password)||!/[^\p{L}\p{N}\s]/u.test(password)||/\s/.test(password))return send(res,422,{success:false,message:'Please correct the reset information.'});const row=(await pool.query("SELECT r.user_id,r.id FROM password_reset_otps r JOIN users u ON u.id=r.user_id WHERE u.mobile_number=$1 AND r.verified_token_hash=$2 AND r.verified_until>CURRENT_TIMESTAMP ORDER BY r.id DESC LIMIT 1",[mobile,crypto.createHash('sha256').update(token).digest('hex')])).rows[0];if(!row)return send(res,422,{success:false,message:'The reset authorization has expired.'});await pool.query('UPDATE users SET password_hash=$1 WHERE id=$2',[await bcrypt.hash(password,12),row.user_id]);await pool.query('UPDATE password_reset_otps SET verified_token_hash=NULL,verified_until=NULL WHERE id=$1',[row.id]);return send(res,200,{success:true,message:'Your password has been reset.'});}return send(res,422,{success:false,message:'Choose a valid password reset action.'});
