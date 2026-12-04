@@ -3714,7 +3714,7 @@
       gap: 5px;
       margin: 0;
       color: var(--ink);
-      font-size: 16px;
+      font-size: 20px;
       font-weight: 800;
     }
 
@@ -3738,6 +3738,11 @@
 
     .notifications-read-all {
       white-space: nowrap;
+      border: 1px solid #cee2d5;
+      border-radius: 10px;
+      padding-inline: 12px;
+      background: #eef6f0;
+      color: #216044;
     }
 
     .notifications-read-all:disabled {
@@ -3747,8 +3752,9 @@
 
     .notifications-list {
       display: grid;
+      align-content: start;
       flex: 1 1 auto;
-      gap: 6px;
+      gap: 10px;
       min-height: 0;
       max-height: none;
       padding: 0 0 2px;
@@ -7663,11 +7669,14 @@
       const notificationMarkup = (notification) => {
         const isRead = notification.is_read;
         const id = String(notification.id);
-        const icon = notification.type.startsWith('watering') ? '💧'
-          : notification.type.startsWith('fertilizer') ? '🪴' : '🌱';
-        const time = new Intl.DateTimeFormat(appLocale(), {
+        const icon = notification.type?.startsWith('watering') ? '💧'
+          : notification.type?.startsWith('fertilizer') ? '🪴'
+          : notification.module === 'climate' ? '☁' : '🌱';
+        const rawTime = String(notification.created_at || '').replace(' ', 'T');
+        const timestamp = new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(rawTime) ? rawTime : rawTime + 'Z');
+        const time = Number.isFinite(timestamp.getTime()) ? new Intl.DateTimeFormat(appLocale(), {
           dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila',
-        }).format(new Date(`${notification.created_at.replace(' ', 'T')}Z`));
+        }).format(timestamp) : '';
         const careTaskNotification = ['watering_due', 'watering_overdue', 'watering_reminder', 'fertilizer_due', 'fertilizer_overdue'].includes(notification.type)
           && notification.related_record_id && notification.scheduled_at;
         const route = careTaskNotification
@@ -7685,7 +7694,7 @@
           <button type="button" class="notification-card ${isRead ? '' : 'unread'}" data-notification-id="${notificationEscape(id)}" ${route}>
             <span class="notification-icon" aria-hidden="true">${icon}</span><span class="notification-copy">
               <strong>${notificationEscape(notification.title)}</strong><p>${notificationEscape(notification.message)}</p>
-              <time>${notificationEscape(time)}</time></span><span class="notification-chevron" aria-hidden="true">›</span>
+              ${time ? `<time datetime="${timestamp.toISOString()}">${notificationEscape(time)}</time>` : ''}</span><span class="notification-chevron" aria-hidden="true">›</span>
               ${isRead ? '' : '<span class="notification-unread" aria-label="Unread"></span>'}
           </button>
           ${notification.is_completed ? '<small class="notification-task-status">Task completed</small>' : `<button class="notification-dismiss" type="button" data-dismiss-notification="${notificationEscape(id)}">Dismiss</button>`}
@@ -7707,8 +7716,10 @@
           if (!response.ok || result?.success !== true || !Array.isArray(result.notifications)) throw new Error(result?.message || 'Unable to load notifications.');
           savedNotifications = result.notifications;
           updateNotificationBadge();
+          return true;
         } catch (error) {
           console.warn('Unable to load saved notifications:', error);
+          return false;
         }
       };
       const updateSavedNotifications = async (action, id) => {
@@ -7722,12 +7733,18 @@
       };
       const closeNotifications = () => { const backdrop = document.querySelector('.notifications-backdrop'); if (!backdrop) return; backdrop.classList.remove('is-open'); notificationButton.setAttribute('aria-expanded', 'false'); setTimeout(() => backdrop.remove(), 200); };
       const openNotifications = async () => {
-        await loadSavedNotifications();
+        if (document.querySelector('.notifications-backdrop')) return;
+        const loaded = await loadSavedNotifications();
+        if (document.querySelector('.notifications-backdrop')) return;
         const backdrop = document.createElement('div');
         backdrop.className = 'notifications-backdrop';
         const savedMarkup = savedNotifications.map(notificationMarkup).join('');
-        backdrop.innerHTML = `<section class="notifications-dialog" role="dialog" aria-modal="true" aria-labelledby="notifications-title"><div class="notifications-header"><h2 class="notifications-title" id="notifications-title"><button type="button" class="notifications-back" data-close-notifications aria-label="Close notifications">←</button>Notifications</h2><button type="button" class="notifications-read-all" data-mark-all>Mark all read</button></div><div class="notifications-list">${savedMarkup || '<p class="notification-empty">No care notifications yet.</p>'}</div></section>`;
+        const emptyMarkup = loaded ? '<p class="notification-empty">No notifications yet. Weather updates and care reminders will appear here.</p>'
+          : '<p class="notification-empty" role="status">Unable to load notifications. Reopen this panel to try again.</p>';
+        const canMarkAll = loaded && savedNotifications.some((item) => !item.is_read);
+        backdrop.innerHTML = `<section class="notifications-dialog" role="dialog" aria-modal="true" aria-labelledby="notifications-title"><div class="notifications-header"><h2 class="notifications-title" id="notifications-title"><button type="button" class="notifications-back" data-close-notifications aria-label="Close notifications">←</button>Notifications</h2><button type="button" class="notifications-read-all" data-mark-all ${canMarkAll ? '' : 'disabled'}>Mark all read</button></div><div class="notifications-list">${(loaded && savedMarkup) || emptyMarkup}</div></section>`;
         document.body.appendChild(backdrop);
+        backdrop.querySelector('[data-close-notifications]').focus();
         notificationButton.setAttribute('aria-expanded', 'true');
         requestAnimationFrame(() => backdrop.classList.add('is-open'));
         backdrop.querySelectorAll('.notification-card[data-notification-id]').forEach((card) => card.addEventListener('click', async () => {
@@ -7783,12 +7800,15 @@
             button.disabled = false;
           }
         }));
-        backdrop.querySelector('[data-mark-all]').addEventListener('click', async () => {
+        backdrop.querySelector('[data-mark-all]').addEventListener('click', async (event) => {
+          const button = event.currentTarget;
+          button.disabled = true;
           try {
             await updateSavedNotifications('mark-all-read');
             savedNotifications.forEach((item) => { item.is_read = true; });
           } catch (error) {
             console.error('Unable to mark notifications as read:', error);
+            button.disabled = false;
             return;
           }
           backdrop.querySelectorAll('.notification-card').forEach((card) => { card.classList.remove('unread'); card.querySelector('.notification-unread')?.remove(); });

@@ -73,12 +73,12 @@ function profileImageType(data) {
   return null;
 }
 
-async function withProfileUpdate(userId, update) {
+async function withAccountTransaction(setting, userId, update) {
   const client = await pool.connect();
   let discardClient = false;
   try {
     await client.query('BEGIN');
-    await client.query("SELECT set_config('tanimtrack.profile_user_id', $1, true)", [String(userId)]);
+    await client.query('SELECT set_config($1, $2, true)', [setting, String(userId)]);
     const result = await update(client);
     await client.query('COMMIT');
     return result;
@@ -93,6 +93,10 @@ async function withProfileUpdate(userId, update) {
     client.release(discardClient);
   }
 }
+
+const withProfileUpdate = (userId, update) => withAccountTransaction('tanimtrack.profile_user_id', userId, update);
+const featureQuery = (userId, sql, params) =>
+  withAccountTransaction('tanimtrack.feature_user_id', userId, (client) => client.query(sql, params));
 
 function profilePayload(row, plants = []) {
   let gardeningProfile = row.gardening_profile;
@@ -167,6 +171,7 @@ async function geminiChat(message, history, language, plantContext) {
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 900 } }),
     });
     const result = await response.json().catch(() => ({}));
+    if (!response.ok) console.error(JSON.stringify({ event: 'gemini_chat_provider_failed', status: response.status }));
     if (!response.ok) return { error: response.status === 429 ? 429 : 503, message: response.status === 429 ? 'TanimTrack AI is busy. Please wait and retry.' : 'TanimTrack AI is temporarily unavailable. Please retry.' };
     const answer = result.candidates?.[0]?.content?.parts?.map((part) => part.text || '').join('').trim();
     if (!answer || answer.length > 5000) return { error: 502, message: 'TanimTrack AI returned an invalid answer. Please retry.' };
@@ -231,18 +236,58 @@ async function fetchOpenMeteo() {
   const response = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`, { headers: { Accept: 'application/json', 'User-Agent': 'TanimTrack/1.0' }, signal: AbortSignal.timeout(12_000) });
   if (!response.ok) throw new Error(`Weather provider returned HTTP ${response.status}.`);
   const payload = await response.json();
-  if (!payload.current || !payload.hourly || !payload.daily || payload.daily.time?.length < 7) throw new Error('Weather provider returned incomplete forecast data.');
+  if (!payload.current?.time || !Number.isFinite(payload.current.temperature_2m) ||
+      !Array.isArray(payload.hourly?.time) || !Array.isArray(payload.daily?.time) ||
+      payload.daily.time.length < 7) throw new Error('Weather provider returned incomplete forecast data.');
   return payload;
 }
 
-async function refreshClimate() {
-  const payload = await fetchOpenMeteo(); const current = payload.current; const fetched = new Date().toISOString().replace('T',' ').slice(0,19);
+function climateFromProvider(payload) {
+  const { current, hourly, daily } = payload;
+  const observedHour = current.time.slice(0, 13);
+  const hourIndex = hourly.time.findIndex((time) => time.startsWith(observedHour));
+  const forecastDay = current.time.slice(0, 10);
+  return {
+    current: {
+      temperature: current.temperature_2m, apparent_temperature: current.apparent_temperature,
+      relative_humidity: current.relative_humidity_2m, precipitation: current.precipitation,
+      rain_probability: hourly.precipitation_probability?.[hourIndex] ?? null,
+      wind_speed: current.wind_speed_10m, wind_direction: current.wind_direction_10m,
+      weather_code: current.weather_code, observed_at: current.time, fetched_at: new Date().toISOString(),
+    },
+    hourly: hourly.time.flatMap((time, i) => time.slice(0, 13) < observedHour ? [] : [{
+      forecast_kind: 'hourly', forecast_at: time, temperature: hourly.temperature_2m?.[i],
+      relative_humidity: hourly.relative_humidity_2m?.[i], precipitation: hourly.precipitation?.[i],
+      precipitation_probability: hourly.precipitation_probability?.[i], wind_speed: hourly.wind_speed_10m?.[i],
+      weather_code: hourly.weather_code?.[i],
+    }]),
+    daily: daily.time.flatMap((date, i) => date < forecastDay ? [] : [{
+      forecast_kind: 'daily', forecast_at: `${date}T12:00:00`,
+      temperature_min: daily.temperature_2m_min?.[i], temperature_max: daily.temperature_2m_max?.[i],
+      precipitation: daily.precipitation_sum?.[i], precipitation_probability: daily.precipitation_probability_max?.[i],
+      weather_code: daily.weather_code?.[i],
+    }]),
+  };
+}
+
+async function refreshClimate(payload, rainProbability) {
+  const current = payload.current;
+  const fetched = new Date().toISOString().replace('T',' ').slice(0,19);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query(`INSERT INTO weather_current (location_name,latitude,longitude,temperature,apparent_temperature,relative_humidity,precipitation,rain_probability,wind_speed,wind_direction,weather_code,observed_at,fetched_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (location_name) DO UPDATE SET latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,temperature=EXCLUDED.temperature,apparent_temperature=EXCLUDED.apparent_temperature,relative_humidity=EXCLUDED.relative_humidity,precipitation=EXCLUDED.precipitation,rain_probability=EXCLUDED.rain_probability,wind_speed=EXCLUDED.wind_speed,wind_direction=EXCLUDED.wind_direction,weather_code=EXCLUDED.weather_code,observed_at=EXCLUDED.observed_at,fetched_at=EXCLUDED.fetched_at`, [CLIMATE_LOCATION,CLIMATE_LATITUDE,CLIMATE_LONGITUDE,current.temperature_2m,current.apparent_temperature,current.relative_humidity_2m,current.precipitation,current.precipitation_probability ?? null,current.wind_speed_10m,current.wind_direction_10m,current.weather_code,current.time.replace('T',' '),fetched]);
-    for (let i=0;i<payload.hourly.time.length;i++) await client.query(`INSERT INTO weather_forecasts (location_name,forecast_kind,forecast_at,temperature,temperature_min,temperature_max,relative_humidity,precipitation,precipitation_probability,wind_speed,weather_code,fetched_at) VALUES ($1,'hourly',$2,$3,NULL,NULL,$4,$5,$6,$7,$8,$9) ON CONFLICT (location_name,forecast_kind,forecast_at) DO UPDATE SET temperature=EXCLUDED.temperature,relative_humidity=EXCLUDED.relative_humidity,precipitation=EXCLUDED.precipitation,precipitation_probability=EXCLUDED.precipitation_probability,wind_speed=EXCLUDED.wind_speed,weather_code=EXCLUDED.weather_code,fetched_at=EXCLUDED.fetched_at`, [CLIMATE_LOCATION,payload.hourly.time[i].replace('T',' '),payload.hourly.temperature_2m[i],payload.hourly.relative_humidity_2m[i],payload.hourly.precipitation[i],payload.hourly.precipitation_probability[i],payload.hourly.wind_speed_10m[i],payload.hourly.weather_code[i],fetched]);
-    for (let i=0;i<payload.daily.time.length;i++) await client.query(`INSERT INTO weather_forecasts (location_name,forecast_kind,forecast_at,temperature,temperature_min,temperature_max,relative_humidity,precipitation,precipitation_probability,wind_speed,weather_code,fetched_at) VALUES ($1,'daily',$2,NULL,$3,$4,NULL,$5,$6,NULL,$7,$8) ON CONFLICT (location_name,forecast_kind,forecast_at) DO UPDATE SET temperature_min=EXCLUDED.temperature_min,temperature_max=EXCLUDED.temperature_max,precipitation=EXCLUDED.precipitation,precipitation_probability=EXCLUDED.precipitation_probability,weather_code=EXCLUDED.weather_code,fetched_at=EXCLUDED.fetched_at`, [CLIMATE_LOCATION,`${payload.daily.time[i]} 12:00:00`,payload.daily.temperature_2m_min[i],payload.daily.temperature_2m_max[i],payload.daily.precipitation_sum[i],payload.daily.precipitation_probability_max[i],payload.daily.weather_code[i],fetched]);
+    await client.query(`INSERT INTO weather_current (location_name,latitude,longitude,temperature,apparent_temperature,relative_humidity,precipitation,rain_probability,wind_speed,wind_direction,weather_code,observed_at,fetched_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (location_name) DO UPDATE SET latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,temperature=EXCLUDED.temperature,apparent_temperature=EXCLUDED.apparent_temperature,relative_humidity=EXCLUDED.relative_humidity,precipitation=EXCLUDED.precipitation,rain_probability=EXCLUDED.rain_probability,wind_speed=EXCLUDED.wind_speed,wind_direction=EXCLUDED.wind_direction,weather_code=EXCLUDED.weather_code,observed_at=EXCLUDED.observed_at,fetched_at=EXCLUDED.fetched_at`, [CLIMATE_LOCATION,CLIMATE_LATITUDE,CLIMATE_LONGITUDE,current.temperature_2m,current.apparent_temperature,current.relative_humidity_2m,current.precipitation,rainProbability,current.wind_speed_10m,current.wind_direction_10m,current.weather_code,current.time.replace('T',' '),fetched]);
+    const forecast = climateFromProvider(payload);
+    await client.query(`INSERT INTO weather_forecasts
+      (location_name,forecast_kind,forecast_at,temperature,temperature_min,temperature_max,relative_humidity,precipitation,precipitation_probability,wind_speed,weather_code,fetched_at)
+      SELECT $1,forecast_kind,forecast_at,temperature,temperature_min,temperature_max,relative_humidity,precipitation,precipitation_probability,wind_speed,weather_code,$3
+      FROM jsonb_to_recordset($2::jsonb) AS incoming(forecast_kind text,forecast_at timestamp,temperature numeric,temperature_min numeric,temperature_max numeric,relative_humidity smallint,precipitation numeric,precipitation_probability smallint,wind_speed numeric,weather_code smallint)
+      ON CONFLICT (location_name,forecast_kind,forecast_at) DO UPDATE SET
+        temperature=EXCLUDED.temperature,temperature_min=EXCLUDED.temperature_min,temperature_max=EXCLUDED.temperature_max,
+        relative_humidity=EXCLUDED.relative_humidity,precipitation=EXCLUDED.precipitation,
+        precipitation_probability=EXCLUDED.precipitation_probability,wind_speed=EXCLUDED.wind_speed,
+        weather_code=EXCLUDED.weather_code,fetched_at=EXCLUDED.fetched_at`,
+    [CLIMATE_LOCATION, JSON.stringify([...forecast.hourly, ...forecast.daily]), fetched]);
     await client.query(`INSERT INTO weather_history (location_name,temperature,apparent_temperature,relative_humidity,precipitation,wind_speed,wind_direction,weather_code,observed_at,fetched_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT (location_name,observed_at) DO NOTHING`, [CLIMATE_LOCATION,current.temperature_2m,current.apparent_temperature,current.relative_humidity_2m,current.precipitation,current.wind_speed_10m,current.wind_direction_10m,current.weather_code,current.time.replace('T',' '),fetched]);
     await client.query('COMMIT'); return true;
   } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
@@ -250,8 +295,12 @@ async function refreshClimate() {
 
 async function climatePayload() {
   const current = (await pool.query('SELECT * FROM weather_current WHERE location_name=$1 LIMIT 1',[CLIMATE_LOCATION])).rows[0] || null;
-  const now = new Date(); const until = new Date(now.getTime()+7*86400000);
-  const forecasts = (await pool.query(`SELECT forecast_kind,forecast_at,temperature,temperature_min,temperature_max,relative_humidity,precipitation,precipitation_probability,wind_speed,weather_code FROM weather_forecasts WHERE location_name=$1 AND forecast_at >= $2 AND forecast_at < $3 ORDER BY forecast_at`,[CLIMATE_LOCATION,now.toISOString(),until.toISOString()])).rows;
+  const now = new Date();
+  const forecasts = (await pool.query(`SELECT forecast_kind, to_char(forecast_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS forecast_at,
+    temperature,temperature_min,temperature_max,relative_humidity,precipitation,precipitation_probability,wind_speed,weather_code
+    FROM weather_forecasts WHERE location_name=$1 AND forecast_at >= ($2::timestamptz AT TIME ZONE $3)::date
+    AND forecast_at < ($2::timestamptz AT TIME ZONE $3)::date + 7 ORDER BY weather_forecasts.forecast_at`,
+  [CLIMATE_LOCATION,now.toISOString(),CLIMATE_TIMEZONE])).rows;
   const alerts = (await pool.query(`SELECT id,title,description,severity,source,location,valid_from,valid_until FROM climate_alerts WHERE location=$1 AND status='active' AND valid_from <= CURRENT_TIMESTAMP AND (valid_until IS NULL OR valid_until >= CURRENT_TIMESTAMP) ORDER BY CASE severity WHEN 'severe' THEN 1 WHEN 'watch' THEN 2 ELSE 3 END,valid_from DESC`,[CLIMATE_LOCATION])).rows;
   return { location:{name:CLIMATE_LOCATION,latitude:CLIMATE_LATITUDE,longitude:CLIMATE_LONGITUDE,timezone:CLIMATE_TIMEZONE}, current, hourly:forecasts.filter(x=>x.forecast_kind==='hourly'), daily:forecasts.filter(x=>x.forecast_kind==='daily'), alerts, official_alerts:{available:false,source_name:'PAGASA',source_url:'https://www.pagasa.dost.gov.ph/weather'} };
 }
@@ -413,8 +462,21 @@ async function handler(req, res) {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   const endpoint = pathname.split('/').pop().replace(/\.php$/, '');
   try {
-    if (endpoint === 'reminder-worker' && req.method === 'GET') {
-      const secret=String(process.env.CRON_SECRET||''); const auth=String(req.headers.authorization||''); if(!secret||auth!==`Bearer ${secret}`)return send(res,401,{success:false,message:'Scheduler authentication is required.'}); const result=await processReminders(); return send(res,200,{success:true,...result});
+    if (['reminder-worker', 'in-app-reminder-worker'].includes(endpoint) && req.method === 'GET') {
+      const secret = String(process.env.CRON_SECRET || '');
+      if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+        return send(res, 401, { success: false, message: 'Scheduler authentication is required.' });
+      }
+      if (endpoint === 'in-app-reminder-worker') {
+        try {
+          const provider = await fetchOpenMeteo();
+          await refreshClimate(provider, climateFromProvider(provider).current.rain_probability);
+        } catch (error) {
+          console.error(JSON.stringify({ event: 'scheduled_weather_refresh_failed', code: error.code }));
+        }
+      }
+      const result = await processReminders({ sendWeatherSms: endpoint === 'reminder-worker' });
+      return send(res, 200, { success: true, ...result });
     }
     if (endpoint === 'sms-status-worker' && req.method === 'GET') {
       const secret=String(process.env.CRON_SECRET||''); const auth=String(req.headers.authorization||''); if(!secret||auth!==`Bearer ${secret}`)return send(res,401,{success:false,message:'Scheduler authentication is required.'}); const result=await syncTextbeeStatuses(); return send(res,200,{success:true,...result});
@@ -436,7 +498,7 @@ async function handler(req, res) {
       return send(res, 200, { success: true, message: 'You are signed out.' }, { 'Set-Cookie': clearSessionCookie() });
     }
     if (endpoint === 'login' && req.method === 'POST') {
-      const data = await body(req);
+          const data = await body(req);
       const identifier = String(data.identifier || data.mobile_number || '').trim();
       const password = String(data.password || '');
       const captcha=await verifyTurnstile(data.turnstile_token,req.socket?.remoteAddress); if(!captcha.ok)return send(res,403,{success:false,message:'Complete human verification before signing in.'});
@@ -449,10 +511,38 @@ async function handler(req, res) {
       return send(res, 200, { success: true, message: 'You are signed in.', user: { id: Number(user.id), full_name: user.full_name, role: user.role } }, { 'Set-Cookie': sessionCookie(user.id) });
     }
     if (endpoint === 'climate' && req.method === 'GET') {
-      let refreshed=false; let refreshError=null; const existing=(await pool.query('SELECT fetched_at FROM weather_current WHERE location_name=$1 LIMIT 1',[CLIMATE_LOCATION])).rows[0];
-      const age=existing?.fetched_at ? Date.now()-new Date(existing.fetched_at).getTime() : Infinity;
-      if(age>600000){try{refreshed=await refreshClimate();}catch(error){refreshError='Live weather refresh failed. Showing the latest saved snapshot, if available.';}}
-      const result=await climatePayload(); if(!result.current)return send(res,503,{success:false,message:refreshError||'No saved weather data is available yet.',official_alerts:result.official_alerts});
+      let result = {
+        location: { name: CLIMATE_LOCATION, latitude: CLIMATE_LATITUDE, longitude: CLIMATE_LONGITUDE, timezone: CLIMATE_TIMEZONE },
+        current: null, hourly: [], daily: [], alerts: [],
+        official_alerts: { available: false, source_name: 'PAGASA', source_url: 'https://www.pagasa.dost.gov.ph/weather' },
+      };
+      try {
+        result = await climatePayload();
+      } catch (error) {
+        console.error(JSON.stringify({ event: 'weather_cache_read_failed', code: error.code }));
+      }
+      let refreshed = false;
+      let refreshError = null;
+      const age = result.current?.fetched_at ? Date.now() - new Date(result.current.fetched_at).getTime() : Infinity;
+      if (!Number.isFinite(age) || age > 600_000 || result.daily.length < 7) {
+        let provider;
+        try {
+          provider = await fetchOpenMeteo();
+          result = { ...result, ...climateFromProvider(provider) };
+          refreshed = true;
+        } catch {
+          refreshError = 'Live weather refresh failed.';
+          console.error(JSON.stringify({ event: 'open_meteo_refresh_failed' }));
+        }
+        if (refreshed) {
+          try {
+            await refreshClimate(provider, result.current.rain_probability);
+          } catch (error) {
+            console.error(JSON.stringify({ event: 'weather_cache_write_failed', code: error.code }));
+          }
+        }
+      }
+      if (!result.current) return send(res,503,{success:false,message:refreshError||'No saved weather data is available yet.',official_alerts:result.official_alerts});
       const ageSeconds=Math.max(0,Math.floor((Date.now()-new Date(result.current.fetched_at).getTime())/1000));
       return send(res,200,{success:true,...result,risk_thresholds:{high_probability_percent:70,moderate_probability_percent:40,high_precipitation_mm:20,moderate_precipitation_mm:5},provider:'Open-Meteo',freshness:{fetched_at:result.current.fetched_at,observed_at:result.current.observed_at,age_seconds:ageSeconds,stale:ageSeconds>600,refreshed,refresh_error:refreshError,refresh_interval_seconds:600}});
     }
@@ -480,7 +570,7 @@ async function handler(req, res) {
       const user = await currentUser(req);
       if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
       if (req.method === 'GET') {
-        const result = await pool.query(`SELECT p.id, p.name, p.species, p.location, p.planted_on, p.estimated_maturity_days, p.created_at,
+        const result = await featureQuery(user.id, `SELECT p.id, p.name, p.species, p.location, p.planted_on, p.estimated_maturity_days, p.created_at,
           COALESCE(latest_growth.growth_stage, '') AS growth_stage,
           CASE WHEN latest_scan.id IS NULL THEN NULL ELSE jsonb_build_object(
             'id', latest_scan.id, 'scanned_at', latest_scan.created_at, 'health_status', latest_scan.health_status,
@@ -520,12 +610,12 @@ async function handler(req, res) {
         if (req.method === 'PUT' && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(data.id || ''))) errors.id = 'Choose a valid registered plant to update.';
         if (Object.keys(errors).length) return send(res, 422, { success: false, message: 'Please correct the plant details.', errors });
         if (req.method === 'PUT') {
-          const result = await pool.query('UPDATE plants SET name=$1, species=$2, location=$3, planted_on=$4, estimated_maturity_days=$5 WHERE id=$6 AND user_id=$7 RETURNING id, name, species, location, planted_on, estimated_maturity_days, created_at', [name, species || null, location || null, plantedOn, maturity, data.id, user.id]);
+          const result = await featureQuery(user.id, 'UPDATE plants SET name=$1, species=$2, location=$3, planted_on=$4, estimated_maturity_days=$5 WHERE id=$6 AND user_id=$7 RETURNING id, name, species, location, planted_on, estimated_maturity_days, created_at', [name, species || null, location || null, plantedOn, maturity, data.id, user.id]);
           if (!result.rows[0]) return send(res, 404, { success: false, message: 'This plant is no longer available.' });
           return send(res, 200, { success: true, plant: result.rows[0] });
         }
         const id = crypto.randomUUID();
-        const result = await pool.query('INSERT INTO plants (id, user_id, name, species, location, planted_on, estimated_maturity_days) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *', [id, user.id, name, species || null, location || null, plantedOn, maturity]);
+        const result = await featureQuery(user.id, 'INSERT INTO plants (id, user_id, name, species, location, planted_on, estimated_maturity_days) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *', [id, user.id, name, species || null, location || null, plantedOn, maturity]);
         return send(res, 201, { success: true, plant: result.rows[0] });
       }
     }
@@ -538,19 +628,35 @@ async function handler(req, res) {
       if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return send(res, 415, { success: false, message: 'Upload a valid JPG, PNG, or WebP crop image.' });
       if (!file.data.length || file.data.length > 5 * 1024 * 1024) return send(res, 413, { success: false, message: 'The crop image must be 5 MB or smaller.' });
       const plantId = fields.plant_id || null;
-      if (plantId) { const plant = await pool.query('SELECT id FROM plants WHERE id=$1 AND user_id=$2 LIMIT 1', [plantId, user.id]); if (!plant.rows[0]) return send(res, 404, { success: false, message: 'This plant could not be found in your account.' }); }
+      if (plantId) { const plant = await featureQuery(user.id, 'SELECT id FROM plants WHERE id=$1 AND user_id=$2 LIMIT 1', [plantId, user.id]); if (!plant.rows[0]) return send(res, 404, { success: false, message: 'This plant could not be found in your account.' }); }
       const ai = await geminiVision(file, language);
-      if (ai.error) return send(res, ai.error, { success: false, message: ai.message });
+      if (ai.error) {
+        console.error(JSON.stringify({ event: 'gemini_scanner_failed', status: ai.error }));
+        return send(res, ai.error, { success: false, message: ai.message });
+      }
       const result = ai.result;
       if (!result || result.success !== true || typeof result.analysis !== 'string' || !result.health_status) return send(res, 502, { success: false, message: 'The AI scanner returned an invalid result.' });
-      let imagePath = null;
+      result.scan_saved = false;
       if (fields.persist_scan === '1' || plantId) {
-        const storage = await uploadObject(process.env.SUPABASE_SCAN_BUCKET || 'plant-scans', `users/${user.id}`, file.type, file.data);
-        imagePath = storage.path;
-        const saved = await pool.query(`INSERT INTO plant_analysis_history (id,user_id,plant_id,image_path,image_mime_type,plant_name,health_status,detected_issue,severity,confidence,analysis_result)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [crypto.randomUUID(), user.id, plantId, imagePath, file.type, result.plant_name || null, result.health_status, result.detected_issue || null, result.severity || 'Unknown', result.confidence || 'Unknown', result]);
-        result.scan_id = saved.rows[0].id; result.plant_id = plantId; result.scan_saved = true;
-      } else result.scan_saved = false;
+        const bucket = process.env.SUPABASE_SCAN_BUCKET || 'plant-scans';
+        let imagePath = null;
+        try {
+          const storage = await uploadObject(bucket, `users/${user.id}`, file.type, file.data);
+          imagePath = storage.path;
+        } catch {
+          console.error(JSON.stringify({ event: 'scan_image_upload_failed' }));
+        }
+        try {
+          const saved = await featureQuery(user.id, `INSERT INTO plant_analysis_history (id,user_id,plant_id,image_path,image_mime_type,plant_name,health_status,detected_issue,severity,confidence,analysis_result)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [crypto.randomUUID(), user.id, plantId, imagePath, file.type, result.plant_name || null, result.health_status, result.detected_issue || null, result.severity || 'Unknown', result.confidence || 'Unknown', result]);
+          result.scan_id = saved.rows[0].id;
+          result.plant_id = plantId;
+          result.scan_saved = true;
+        } catch (error) {
+          console.error(JSON.stringify({ event: 'scan_history_write_failed', code: error.code }));
+          if (imagePath) await deleteObject(bucket, imagePath).catch(() => {});
+        }
+      }
       return send(res, 200, result);
     }
     if (endpoint === 'farm-activities' && ['GET', 'POST'].includes(req.method)) {
@@ -574,16 +680,16 @@ async function handler(req, res) {
       const user = await currentUser(req);
       if (!user) return send(res, 401, { success: false, message: 'Authentication is required.' });
       if (req.method === 'GET') {
-        const result = await pool.query(`SELECT n.id,n.notification_type,n.title,n.message,n.related_module,n.related_record_id,n.related_plant_id,n.scheduled_at,n.is_read,n.is_completed,n.created_at,p.name AS plant_name
+        const result = await featureQuery(user.id, `SELECT n.id,n.notification_type,n.title,n.message,n.related_module,n.related_record_id,n.related_plant_id,n.scheduled_at,n.is_read,n.is_completed,n.created_at,p.name AS plant_name
           FROM notifications n LEFT JOIN plants p ON p.user_id=n.user_id AND p.id=n.related_plant_id WHERE n.user_id=$1 AND n.dismissed_at IS NULL ORDER BY n.created_at DESC,n.id DESC LIMIT 50`, [user.id]);
         return send(res, 200, { success: true, notifications: result.rows.map((row) => ({ id: Number(row.id), type: row.notification_type, title: row.title, message: row.message, module: row.related_module, related_record_id: row.related_record_id, plant_id: row.related_plant_id, scheduled_at: row.scheduled_at, is_read: Boolean(row.is_read), created_at: row.created_at, is_completed: Boolean(row.is_completed) })) });
       }
       const data = await body(req); const action = data.action; const id = Number(data.id);
-      if (action === 'mark-all-read') { await pool.query('UPDATE notifications SET is_read=true WHERE user_id=$1 AND is_read=false', [user.id]); return send(res, 200, { success: true }); }
+      if (action === 'mark-all-read') { await featureQuery(user.id, "UPDATE notifications SET is_read='1' WHERE user_id=$1 AND is_read='0' AND dismissed_at IS NULL", [user.id]); return send(res, 200, { success: true }); }
       if (!Number.isInteger(id) || id < 1) return send(res, 422, { success: false, message: 'Select a valid notification.' });
       let result;
-      if (action === 'mark-read') result = await pool.query('UPDATE notifications SET is_read=true WHERE id=$1 AND user_id=$2 RETURNING id', [id, user.id]);
-      else if (action === 'dismiss') result = await pool.query('UPDATE notifications SET dismissed_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2 AND dismissed_at IS NULL RETURNING id', [id, user.id]);
+      if (action === 'mark-read') result = await featureQuery(user.id, "UPDATE notifications SET is_read='1' WHERE id=$1 AND user_id=$2 AND dismissed_at IS NULL RETURNING id", [id, user.id]);
+      else if (action === 'dismiss') result = await featureQuery(user.id, 'UPDATE notifications SET dismissed_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2 AND dismissed_at IS NULL RETURNING id', [id, user.id]);
       else return send(res, 400, { success: false, message: 'Unknown notification action.' });
       return result.rowCount ? send(res, 200, { success: true }) : send(res, 404, { success: false, message: 'Notification not found.' });
     }
@@ -610,20 +716,32 @@ async function handler(req, res) {
       const url = new URL(req.url, 'http://localhost');
       const scanShape = (row) => ({ id: String(row.id), plant_id: row.plant_id ? String(row.plant_id) : null, plant_display_name: row.registered_plant_name || null, scanned_at: row.created_at, image_url: row.image_path ? `/api/plant-monitoring.php?image=${encodeURIComponent(row.id)}` : null, plant_name: row.plant_name, health_status: row.health_status, detected_issue: row.detected_issue, severity: row.severity, confidence: row.confidence, analysis_result: row.analysis_result, leaf_count: row.leaf_count === null ? null : Number(row.leaf_count), plant_size_cm: row.plant_size_cm === null ? null : Number(row.plant_size_cm), plant_height_cm: row.plant_height_cm === null ? null : Number(row.plant_height_cm) });
       if (req.method === 'GET') {
+        const imageId = url.searchParams.get('image');
+        if (imageId) {
+          const { rows: [scan] } = await featureQuery(user.id,
+            'SELECT image_path FROM plant_analysis_history WHERE id=$1 AND user_id=$2', [imageId, user.id]);
+          if (!scan?.image_path?.startsWith(`users/${user.id}/`)) {
+            return send(res, 404, { success: false, message: 'Scan image not found.' });
+          }
+          const imageUrl = await createSignedUrl(profileBucket(), scan.image_path, 60);
+          if (!imageUrl) return send(res, 503, { success: false, message: 'Scan image storage is unavailable.' });
+          res.writeHead(302, { Location: imageUrl, 'Cache-Control': 'private, no-store' });
+          return res.end();
+        }
         if (url.searchParams.get('history') === 'all') {
-          const result = await pool.query(`SELECT h.*,p.name AS registered_plant_name FROM plant_analysis_history h LEFT JOIN plants p ON p.user_id=h.user_id AND p.id=h.plant_id WHERE h.user_id=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT 51`, [user.id]);
+          const result = await featureQuery(user.id, `SELECT h.*,p.name AS registered_plant_name FROM plant_analysis_history h LEFT JOIN plants p ON p.user_id=h.user_id AND p.id=h.plant_id WHERE h.user_id=$1 ORDER BY h.created_at DESC,h.id DESC LIMIT 51`, [user.id]);
           const rows = result.rows.slice(0, 50); return send(res, 200, { success: true, scans: rows.map(scanShape), has_more: result.rows.length > 50, next_cursor: result.rows.length > 50 && rows.length ? { created_at: rows[rows.length - 1].created_at, id: rows[rows.length - 1].id } : null });
         }
         const plantId = url.searchParams.get('plant_id');
         if (!plantId) return send(res, 422, { success: false, message: 'Choose a valid registered plant.' });
-        const plant = await pool.query('SELECT id,name,species,location,planted_on,created_at FROM plants WHERE id=$1 AND user_id=$2 LIMIT 1', [plantId, user.id]);
+        const plant = await featureQuery(user.id, 'SELECT id,name,species,location,planted_on,created_at FROM plants WHERE id=$1 AND user_id=$2 LIMIT 1', [plantId, user.id]);
         if (!plant.rows[0]) return send(res, 404, { success: false, message: 'This plant could not be found in your account.' });
-        const scans = await pool.query('SELECT * FROM plant_analysis_history WHERE plant_id=$1 AND user_id=$2 ORDER BY created_at DESC,id DESC', [plantId, user.id]);
+        const scans = await featureQuery(user.id, 'SELECT * FROM plant_analysis_history WHERE plant_id=$1 AND user_id=$2 ORDER BY created_at DESC,id DESC', [plantId, user.id]);
         return send(res, 200, { success: true, plant: plant.rows[0], scans: scans.rows.map(scanShape) });
       }
       const data = await body(req); const plantId = String(data.plant_id || ''); const scanId = String(data.scan_id || ''); const leafCount = data.leaf_count === null || data.leaf_count === undefined ? null : Number(data.leaf_count); const size = data.plant_size_cm === null || data.plant_size_cm === undefined || data.plant_size_cm === '' ? null : Number(data.plant_size_cm); const height = data.plant_height_cm === null || data.plant_height_cm === undefined || data.plant_height_cm === '' ? null : Number(data.plant_height_cm);
       if (!plantId || !scanId || (leafCount !== null && (!Number.isInteger(leafCount) || leafCount < 0)) || (size !== null && (!Number.isFinite(size) || size < 0)) || (height !== null && (!Number.isFinite(height) || height < 0))) return send(res, 422, { success: false, message: 'Submit valid plant scan measurements.' });
-      const updated = await pool.query('UPDATE plant_analysis_history SET leaf_count=$1,plant_size_cm=$2,plant_height_cm=$3 WHERE id=$4 AND plant_id=$5 AND user_id=$6 RETURNING *', [leafCount, size, height, scanId, plantId, user.id]);
+      const updated = await featureQuery(user.id, 'UPDATE plant_analysis_history SET leaf_count=$1,plant_size_cm=$2,plant_height_cm=$3 WHERE id=$4 AND plant_id=$5 AND user_id=$6 RETURNING *', [leafCount, size, height, scanId, plantId, user.id]);
       if (!updated.rows[0]) return send(res, 404, { success: false, message: 'This scan does not belong to the selected plant.' });
       return send(res, 200, { success: true, scan: scanShape(updated.rows[0]) });
     }
@@ -816,31 +934,58 @@ async function handler(req, res) {
       const url = new URL(req.url, 'http://localhost');
       if (req.method === 'GET') {
         const conversationId = url.searchParams.get('conversation_id');
-        const conversations = await pool.query('SELECT c.id, c.title, c.plant_id, p.name AS plant_name, c.updated_at FROM ai_conversations c LEFT JOIN plants p ON p.id=c.plant_id AND p.user_id=c.user_id WHERE c.user_id=$1 ORDER BY c.updated_at DESC, c.id DESC LIMIT 50', [user.id]);
+        const conversations = await featureQuery(user.id, 'SELECT c.id, c.title, c.plant_id, p.name AS plant_name, c.updated_at FROM ai_conversations c LEFT JOIN plants p ON p.id=c.plant_id AND p.user_id=c.user_id WHERE c.user_id=$1 ORDER BY c.updated_at DESC, c.id DESC LIMIT 50', [user.id]);
         let conversation = null; let messages = [];
         if (conversationId) {
-          const selected = await pool.query('SELECT id, title, plant_id, updated_at FROM ai_conversations WHERE id=$1 AND user_id=$2 LIMIT 1', [conversationId, user.id]);
+          const selected = await featureQuery(user.id, 'SELECT id, title, plant_id, updated_at FROM ai_conversations WHERE id=$1 AND user_id=$2 LIMIT 1', [conversationId, user.id]);
           if (!selected.rows[0]) return send(res, 404, { success: false, message: 'That conversation could not be found.' });
           conversation = selected.rows[0];
-          const history = await pool.query('SELECT role, content, created_at FROM ai_chat_messages WHERE conversation_id=$1 AND user_id=$2 ORDER BY id DESC LIMIT 100', [conversationId, user.id]);
+          const history = await featureQuery(user.id, 'SELECT role, content, created_at FROM ai_chat_messages WHERE conversation_id=$1 AND user_id=$2 ORDER BY id DESC LIMIT 100', [conversationId, user.id]);
           messages = history.rows.reverse();
         }
-        return send(res, 200, { success: true, conversations: conversations.rows, plants: (await pool.query('SELECT id, name, species, planted_on FROM plants WHERE user_id=$1 ORDER BY updated_at DESC, id DESC LIMIT 50', [user.id])).rows, conversation, messages });
+        return send(res, 200, { success: true, conversations: conversations.rows, plants: (await featureQuery(user.id, 'SELECT id, name, species, planted_on FROM plants WHERE user_id=$1 ORDER BY updated_at DESC, id DESC LIMIT 50', [user.id])).rows, conversation, messages });
       }
       const conversationId = new URL(req.url, 'http://localhost').searchParams.get('conversation_id');
       if (req.method === 'DELETE') {
-        const result = await pool.query('DELETE FROM ai_conversations WHERE id=$1 AND user_id=$2 RETURNING id', [conversationId, user.id]);
+        const result = await featureQuery(user.id, 'DELETE FROM ai_conversations WHERE id=$1 AND user_id=$2 RETURNING id', [conversationId, user.id]);
         return result.rowCount ? send(res, 200, { success: true }) : send(res, 404, { success: false, message: 'That conversation could not be found.' });
       }
       const data = await body(req); const message = String(data.message || '').trim(); const language = data.language || 'English';
       if (!message || message.length > 2000 || !['English', 'Filipino'].includes(language)) return send(res, 422, { success: false, message: 'Enter a valid question for TanimTrack AI.' });
-      const history = conversationId ? (await pool.query('SELECT role, content FROM ai_chat_messages WHERE conversation_id=$1 AND user_id=$2 ORDER BY id DESC LIMIT 20', [conversationId, user.id])).rows.reverse() : [];
+      const history = conversationId ? (await featureQuery(user.id, 'SELECT role, content FROM ai_chat_messages WHERE conversation_id=$1 AND user_id=$2 ORDER BY id DESC LIMIT 20', [conversationId, user.id])).rows.reverse() : [];
       const ai = await geminiChat(message, history, language, typeof data.plant_context === 'string' ? data.plant_context.slice(0, 5000) : null);
       if (ai.error) return send(res, ai.error, { success: false, message: ai.message });
-      const id = conversationId || crypto.randomUUID(); const title = conversationId ? null : message.replace(/\s+/g, ' ').slice(0, 120);
+      const previous = conversationId
+        ? (await featureQuery(user.id, 'SELECT title,plant_id FROM ai_conversations WHERE id=$1 AND user_id=$2', [conversationId, user.id])).rows[0]
+        : null;
+      if (conversationId && !previous) return send(res, 404, { success: false, message: 'That conversation could not be found.' });
+      const id = conversationId || crypto.randomUUID();
+      const title = previous?.title || message.replace(/\s+/g, ' ').slice(0, 120);
+      const plantId = previous ? previous.plant_id : data.plant_id || null;
+      if (plantId && !(await featureQuery(user.id, 'SELECT id FROM plants WHERE id=$1 AND user_id=$2', [plantId, user.id])).rows[0]) {
+        return send(res, 404, { success: false, message: 'This plant is not available in your account.' });
+      }
       const client = await pool.connect();
-      try { await client.query('BEGIN'); if (!conversationId) await client.query('INSERT INTO ai_conversations (id,user_id,plant_id,title) VALUES ($1,$2,$3,$4)', [id, user.id, data.plant_id || null, title]); else await client.query('UPDATE ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2', [id, user.id]); await client.query('INSERT INTO ai_chat_messages (user_id,conversation_id,role,content) VALUES ($1,$2,$3,$4),($1,$2,$5,$6)', [user.id, id, 'user', message, 'assistant', ai.answer]); await client.query('COMMIT'); } catch (error) { await client.query('ROLLBACK'); throw error; } finally { client.release(); }
-      return send(res, 200, { success: true, conversation: { id, title, plant_id: data.plant_id || null }, user_message: message, answer: ai.answer });
+      let discard = false;
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('tanimtrack.feature_user_id', $1, true)", [String(user.id)]);
+        if (previous) {
+          const updated = await client.query('UPDATE ai_conversations SET updated_at=CURRENT_TIMESTAMP WHERE id=$1 AND user_id=$2', [id, user.id]);
+          if (updated.rowCount !== 1) throw new Error('Conversation could not be updated');
+        } else {
+          await client.query('INSERT INTO ai_conversations (id,user_id,plant_id,title) VALUES ($1,$2,$3,$4)', [id, user.id, plantId, title]);
+        }
+        await client.query('INSERT INTO ai_chat_messages (user_id,conversation_id,role,content) VALUES ($1,$2,$3,$4),($1,$2,$5,$6)', [user.id, id, 'user', message, 'assistant', ai.answer]);
+        await client.query('COMMIT');
+      } catch (error) {
+        try { await client.query('ROLLBACK'); } catch { discard = true; }
+        console.error(JSON.stringify({ event: 'gemini_chat_history_write_failed', code: error.code }));
+        return send(res, 200, { success: true, conversation: null, answer: ai.answer, history_saved: false });
+      } finally {
+        client.release(discard);
+      }
+      return send(res, 200, { success: true, conversation: { id, title, plant_id: plantId }, user_message: message, answer: ai.answer, history_saved: true });
     }
     return send(res, 501, { success: false, message: `Node migration endpoint not yet ported: ${endpoint}.` });
   } catch (error) {

@@ -520,7 +520,10 @@
       setBusy(true)
       const loading = appendLoading()
       try {
-        const result = await requestApi('/api/chat.php', {
+        const url = state.conversationId
+          ? `/api/chat.php?conversation_id=${encodeURIComponent(state.conversationId)}`
+          : '/api/chat.php'
+        const result = await requestApi(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
@@ -531,8 +534,9 @@
           }),
         })
         loading.remove()
-        addConversation(result.conversation)
+        if (result.conversation) addConversation(result.conversation)
         appendMessage('assistant', result.answer)
+        if (result.history_saved === false) appendMessage('error', 'This reply could not be saved to conversation history.')
       } catch (error) {
         loading.remove()
         appendMessage('error', error.message, () => { void sendQuestion(prompt, true) })
