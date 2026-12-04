@@ -492,7 +492,9 @@ async function handler(req, res) {
     }
     if (endpoint === 'session' && req.method === 'GET') {
       const user = await currentUser(req);
-      return send(res, 200, user ? { authenticated: true, user: { id: Number(user.id), full_name: user.full_name, role: user.role } } : { authenticated: false });
+      return send(res, 200, user
+        ? { success: true, authenticated: true, user: { id: Number(user.id), full_name: user.full_name, role: user.role } }
+        : { success: true, authenticated: false });
     }
     if (endpoint === 'logout' && req.method === 'POST') {
       return send(res, 200, { success: true, message: 'You are signed out.' }, { 'Set-Cookie': clearSessionCookie() });
