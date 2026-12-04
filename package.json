@@ -4,11 +4,39 @@
   "private": true,
   "scripts": {
     "dev": "vite",
+    "dev:api": "node --env-file=.env api/index.js",
+    "start": "node --env-file=.env api/index.js",
     "build": "vite build",
     "preview": "vite preview",
-    "test:i18n": "node tests/translation-audit.mjs"
+    "test:i18n": "node tests/translation-audit.mjs",
+    "db:verify": "node scripts/verify-supabase.mjs",
+    "db:migrate:schema": "node scripts/migrate-schema.mjs",
+    "db:verify:migration": "node scripts/verify-migration.mjs",
+    "db:test:crud": "node scripts/test-db-crud.mjs",
+    "db:repair:activity": "node --env-file=.env scripts/repair-farm-activity-constraint.mjs",
+    "ai:test": "node --env-file=.env scripts/test-gemini.mjs",
+    "ai:e2e": "node --env-file=.env scripts/test-node-ai.mjs"
+    ,"storage:test": "node --env-file=.env scripts/test-storage.mjs"
+    ,"checklist:test": "node --env-file=.env scripts/test-checklist.mjs"
+    ,"watering:test": "node --env-file=.env scripts/test-watering.mjs"
+    ,"farm-reports:test": "node --env-file=.env scripts/test-farm-reports.mjs"
+    ,"climate:test": "node --env-file=.env scripts/test-climate.mjs"
+    ,"fertilizer:test": "node --env-file=.env scripts/test-fertilizer.mjs"
+    ,"fertilizer:ai:test": "node --env-file=.env scripts/test-fertilizer-ai.mjs"
+    ,"privacy:test": "node --env-file=.env scripts/test-privacy-security.mjs"
+    ,"ai:gaps:test": "node --env-file=.env scripts/test-ai-gaps.mjs"
+    ,"protected-page:test": "node --env-file=.env scripts/test-protected-page.mjs"
+    ,"auth:final:test": "node --env-file=.env scripts/test-auth-final.mjs"
+    ,"auth:workflows:test": "node --env-file=.env scripts/test-auth-workflows.mjs"
+    ,"worker:test": "node --env-file=.env scripts/test-reminder-worker.mjs"
+    ,"weather-worker:test": "node --env-file=.env scripts/test-weather-worker.mjs"
+    ,"scheduler-auth:test": "node --env-file=.env scripts/test-scheduler-auth.mjs"
+    ,"sms-status:syntax": "node --check api/node-sms-status-worker.js"
+    ,"security:session-secret": "node scripts/ensure-session-secret.mjs"
   },
   "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "pg": "^8.13.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.14.1"

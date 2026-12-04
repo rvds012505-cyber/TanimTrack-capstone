@@ -1,0 +1,2 @@
+import {pool} from '../api/node-db.js';
+for(const table of ['notifications','plant_care_checklist_items','fertilizer_tasks','watering_tasks','plant_analysis_history','plants'])await pool.query(`DELETE FROM ${table} WHERE user_id IN (SELECT id FROM users WHERE email LIKE 'worker-%@example.invalid')`);await pool.query("DELETE FROM users WHERE email LIKE 'worker-%@example.invalid'");await pool.end();

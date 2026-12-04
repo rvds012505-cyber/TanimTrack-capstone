@@ -1,0 +1,17 @@
+import http from 'node:http';
+import bcrypt from 'bcryptjs';
+import { pool } from '../api/node-db.js';
+import handler from '../api/index.js';
+
+const suffix=Date.now(); const registrationMobile=`09${String(suffix).slice(-9)}`; const resetMobile=`09${String(suffix+1).slice(-9)}`; let userId; let resetUserId; let server;
+try {
+  const passwordHash=await bcrypt.hash('WorkflowOld!42',10), otpHash=await bcrypt.hash('123456',10);
+  await pool.query(`INSERT INTO registration_otps (full_name,mobile_number,email,password_hash,otp_hash,expires_at,sms_status,privacy_policy_version,terms_version,consented_at) VALUES ($1,$2,$3,$4,$5,CURRENT_TIMESTAMP+INTERVAL '5 minutes','accepted','v2','v2',CURRENT_TIMESTAMP)`,['Workflow Registration',registrationMobile,`workflow-${suffix}@example.invalid`,passwordHash,otpHash]);
+  const resetHash=await bcrypt.hash('654321',10); resetUserId=(await pool.query('INSERT INTO users (full_name,mobile_number,email,password_hash,profile_setup_completed_at) VALUES ($1,$2,$3,$4,CURRENT_TIMESTAMP) RETURNING id',['Workflow Reset',resetMobile,`reset-${suffix}@example.invalid`,passwordHash])).rows[0].id; await pool.query("INSERT INTO password_reset_otps (user_id,code_hash,expires_at,last_sent_at,sms_status) VALUES ($1,$2,CURRENT_TIMESTAMP+INTERVAL '5 minutes',CURRENT_TIMESTAMP,'accepted')",[resetUserId,resetHash]);
+  server=http.createServer(handler); await new Promise(r=>server.listen(0,'127.0.0.1',r)); const base=`http://127.0.0.1:${server.address().port}`;
+  const verify=await fetch(`${base}/api/verify-registration.php`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mobile_number:registrationMobile,otp:'123456'})}); const verifyBody=await verify.json(); userId=(await pool.query('SELECT id FROM users WHERE mobile_number=$1',[registrationMobile])).rows[0]?.id;
+  const resetVerify=await fetch(`${base}/api/password-reset.php`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'verify',mobile_number:resetMobile,otp:'654321'})}); const resetVerifyBody=await resetVerify.json();
+  const reset=await fetch(`${base}/api/password-reset.php`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reset',mobile_number:resetMobile,reset_token:resetVerifyBody.reset_token,password:'WorkflowNew!43'})}); const resetBody=await reset.json();
+  const reused=await fetch(`${base}/api/password-reset.php`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'reset',mobile_number:resetMobile,reset_token:resetVerifyBody.reset_token,password:'WorkflowNew!43'})});
+  console.log(JSON.stringify({ok:verify.status===201&&resetVerify.status===200&&reset.status===200&&reused.status===422,registrationVerification:{status:verify.status,message:verifyBody.message||null},passwordReset:{verifyStatus:resetVerify.status,verifyMessage:resetVerifyBody.message||null,resetStatus:reset.status,resetMessage:resetBody.message||null,reusedTokenStatus:reused.status},smsSent:false}));
+} finally {if(server)await new Promise(r=>server.close(r));await pool.query('DELETE FROM registration_otps WHERE mobile_number=$1',[registrationMobile]);await pool.query('DELETE FROM password_reset_otps WHERE user_id=$1',[resetUserId]);if(userId){await pool.query('DELETE FROM privacy_consents WHERE user_id=$1',[userId]);await pool.query('DELETE FROM users WHERE id=$1',[userId]);}if(resetUserId)await pool.query('DELETE FROM users WHERE id=$1',[resetUserId]);await pool.end();}

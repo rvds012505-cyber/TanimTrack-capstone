@@ -98,14 +98,30 @@ function pdo_connection(): PDO
         return $pdo;
     }
 
-    $host = getenv('TANODBUKID_DB_HOST') ?: '127.0.0.1';
-    $database = getenv('TANODBUKID_DB_NAME') ?: 'tanodbukid_db';
-    $username = getenv('TANODBUKID_DB_USER') ?: 'root';
-    $password = getenv('TANODBUKID_DB_PASSWORD') ?: '';
+    $databaseUrl = trim((string) (getenv('DATABASE_URL') ?: ''));
+    $driver = $databaseUrl !== '' ? 'pgsql' : 'mysql';
+    if ($databaseUrl !== '') {
+        $parts = parse_url($databaseUrl);
+        if (!is_array($parts) || empty($parts['host']) || empty($parts['user']) || !isset($parts['pass'])) {
+            json_response(['success' => false, 'message' => 'DATABASE_URL is invalid.'], 503);
+        }
+        $host = (string) $parts['host'];
+        $port = (int) ($parts['port'] ?? 5432);
+        $database = ltrim((string) ($parts['path'] ?? '/postgres'), '/');
+        $username = urldecode((string) $parts['user']);
+        $password = urldecode((string) $parts['pass']);
+        $dsn = "pgsql:host={$host};port={$port};dbname={$database};sslmode=require";
+    } else {
+        $host = getenv('TANODBUKID_DB_HOST') ?: '127.0.0.1';
+        $database = getenv('TANODBUKID_DB_NAME') ?: 'tanodbukid_db';
+        $username = getenv('TANODBUKID_DB_USER') ?: 'root';
+        $password = getenv('TANODBUKID_DB_PASSWORD') ?: '';
+        $dsn = "mysql:host={$host};dbname={$database};charset=utf8mb4";
+    }
 
     try {
         $pdo = new PDO(
-            "mysql:host={$host};dbname={$database};charset=utf8mb4",
+            $dsn,
             $username,
             $password,
             [
@@ -118,11 +134,16 @@ function pdo_connection(): PDO
         error_log('TanimTrack database connection failed: ' . $error->getMessage());
         json_response([
             'success' => false,
-            'message' => 'Unable to connect to the database. Check that MySQL is running and the PHP database settings are correct.',
+            'message' => "Unable to connect to the {$driver} database. Check the private database configuration.",
         ], 503);
     }
 
     return $pdo;
+}
+
+function db_is_postgres(): bool
+{
+    return trim((string) (getenv('DATABASE_URL') ?: '')) !== '';
 }
 
 function app_uuid_v4(): string

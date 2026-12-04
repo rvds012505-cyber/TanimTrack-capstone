@@ -269,9 +269,11 @@ function care_assess(PDO $pdo, int $userId, string $plantId, string $language = 
     $plant = care_owner($pdo, $userId, $plantId);
     if ($plant === null) json_response(['success' => false, 'message' => 'This plant is not available in your account.'], 404);
     $lockName = app_mysql_lock_name('care:', $userId . ':' . $plantId);
-    $lock = $pdo->prepare('SELECT GET_LOCK(:lock_name, :timeout)');
-    $lock->execute(['lock_name' => $lockName, 'timeout' => 5]);
-    $lockAcquired = (int) $lock->fetchColumn() === 1;
+    $lock = $pdo->prepare(db_is_postgres()
+        ? 'SELECT pg_try_advisory_lock(hashtext(:lock_name))'
+        : 'SELECT GET_LOCK(:lock_name, :timeout)');
+    $lock->execute(db_is_postgres() ? ['lock_name' => $lockName] : ['lock_name' => $lockName, 'timeout' => 5]);
+    $lockAcquired = (bool) $lock->fetchColumn();
     if (!$lockAcquired) json_response(['success' => false, 'message' => 'A care assessment is already running for this plant. Try again shortly.'], 409);
 
     try {
@@ -337,8 +339,10 @@ function care_assess(PDO $pdo, int $userId, string $plantId, string $language = 
         ];
     } finally {
         if ($lockAcquired) {
-            $release = $pdo->prepare('SELECT RELEASE_LOCK(:lock_name)');
-            $release->execute(['lock_name' => $lockName]);
+        $release = $pdo->prepare(db_is_postgres()
+            ? 'SELECT pg_advisory_unlock(hashtext(:lock_name))'
+            : 'SELECT RELEASE_LOCK(:lock_name)');
+        $release->execute(['lock_name' => $lockName]);
             if ((int) $release->fetchColumn() !== 1) {
                 throw new LogicException('The acquired plant-care assessment lock could not be released.');
             }
