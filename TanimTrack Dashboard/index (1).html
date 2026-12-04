@@ -8116,7 +8116,7 @@
         const time = climateDate(freshness.observed_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
         const stale = freshness.stale ? ' · Saved snapshot (stale)' : '';
         const issue = freshness.refresh_error ? ' · Live refresh unavailable' : '';
-        climateStatus.innerHTML = `<i class="dot"></i>${climateEscape(`Weather model update ${time} · Open-Meteo${stale}${issue}`)}`;
+        climateStatus.innerHTML = `<i class="dot"></i>${climateEscape(`Forecast update ${time} · Open-Meteo${stale}${issue}`)}`;
         const locationName = String(data.location?.name || 'Sta. Maria, Bulacan').replace(/, Philippines$/i, '');
         climateScreen.querySelector('.topbar h1').textContent = locationName;
       };
@@ -8144,7 +8144,7 @@
           const label = String(alert.severity || 'severe').toUpperCase();
           return `<article class="alert ${severity}" data-climate-alert data-climate-alert-title="${climateEscape(alert.title)}"><span class="alert-icon">⚠</span><span class="badge">${climateEscape(label)}</span><h3>${climateEscape(alert.title)}</h3><p>${climateEscape(alert.description)}</p><span class="source">› &nbsp; ${climateEscape(alert.source)} · ${climateEscape(alert.location)}</span></article>`;
         });
-        alertCards.push(`<article class="alert advisory"><span class="alert-icon">◦</span><span class="badge">SOURCE</span><h3>Official weather warnings are not connected</h3><p>No verified PAGASA alert feed is available in this dashboard. Check the official source for current warnings.</p><a class="source" href="${pagasaWarningsUrl}" target="_blank" rel="noopener noreferrer">› &nbsp; PAGASA official warnings</a></article>`);
+        alertCards.push(`<article class="alert advisory"><span class="alert-icon">◦</span><span class="badge">SOURCE</span><h3>PAGASA Official Advisories</h3><p>View the latest weather bulletins and official warnings on the PAGASA website.</p><a class="source" href="${pagasaWarningsUrl}" target="_blank" rel="noopener noreferrer">› &nbsp; PAGASA official warnings</a></article>`);
         climateAlertsList.innerHTML = alertCards.join('');
       };
       const renderClimateRisk = (data) => {
@@ -8234,7 +8234,7 @@
         const alertMarkup = alerts.length
           ? alerts.map((alert) => `<article class="home-local-alert"><span class="home-alert-badge">${climateEscape(String(alert.severity || 'Alert').toUpperCase())}</span><strong>${climateEscape(alert.title || 'Local weather alert')}</strong><p>${climateEscape(alert.description || 'Details are unavailable.')}</p><small>${climateEscape(alert.source || 'Local alert')} · ${climateEscape(alert.location || 'Sta. Maria')}</small></article>`).join('')
           : '<p class="home-no-alerts">No active local alerts were returned.</p>';
-        homeClimateAlerts.innerHTML = `${alertMarkup}<p class="home-alert-source">Official PAGASA alerts are not connected in-app. <a href="${pagasaWarningsUrl}" target="_blank" rel="noopener noreferrer">Check PAGASA warnings</a>.</p>`;
+        homeClimateAlerts.innerHTML = `${alertMarkup}<p class="home-alert-source">For official weather bulletins and advisories, visit PAGASA. <a href="${pagasaWarningsUrl}" target="_blank" rel="noopener noreferrer">Check PAGASA warnings</a>.</p>`;
       };
       const renderHomeClimateUnavailable = (message) => {
         renderHomeWeather(null);
