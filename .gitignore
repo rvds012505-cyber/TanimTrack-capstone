@@ -11,3 +11,5 @@ uploads/profile/*
 !uploads/profile/.htaccess
 uploads/reports/*
 !uploads/reports/.htaccess
+
+node_modules/
