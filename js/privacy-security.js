@@ -312,6 +312,7 @@
           <div class="privacy-form-actions">
             <button class="privacy-button privacy-button--primary" type="submit">Save Password</button>
           </div>
+          <p id="privacy-password-feedback" role="status" aria-live="polite" tabindex="-1" hidden></p>
         </form>
       </section>
       <section class="privacy-center-section" aria-labelledby="privacy-security-heading">
@@ -434,14 +435,27 @@
     content.querySelector('#privacy-password-form')?.addEventListener('submit', async event => {
       event.preventDefault()
       const form = event.currentTarget
+      const feedback = form.querySelector('#privacy-password-feedback')
+      const passwordMessage = (message, error = false) => {
+        feedback.hidden = false
+        feedback.textContent = message
+        feedback.style.color = error ? '#a52b25' : '#176345'
+        feedback.style.padding = '12px'
+        feedback.style.background = error ? '#fff0ef' : '#e6f3e7'
+        feedback.style.borderRadius = '10px'
+        feedback.setAttribute('role', error ? 'alert' : 'status')
+        feedback.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      }
       const newPassword = form.querySelector('#privacy-new-password').value
       if (newPassword !== form.querySelector('#privacy-confirm-password').value) {
-        showMessage(dialog, 'The new passwords do not match.', true)
+        passwordMessage('The new passwords do not match.', true)
         return
       }
       const submit = form.querySelector('button[type="submit"]')
       submit.disabled = true
       submit.setAttribute('aria-busy', 'true')
+      submit.textContent = 'Saving…'
+      passwordMessage('Saving your new password…')
       try {
         const result = await sendAction({
           action: 'change_password',
@@ -449,12 +463,14 @@
           new_password: newPassword,
         })
         form.reset()
-        showMessage(dialog, result.message)
+        passwordMessage(result.message || 'Your password has been changed successfully.')
+        feedback.focus()
       } catch (error) {
-        showMessage(dialog, error.message, true)
+        passwordMessage(error.message, true)
       } finally {
         submit.removeAttribute('aria-busy')
         submit.disabled = false
+        submit.textContent = 'Save Password'
       }
     })
 
