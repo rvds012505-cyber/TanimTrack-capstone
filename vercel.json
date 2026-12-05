@@ -3,7 +3,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "crons": [
-    { "path": "/api/in-app-reminder-worker", "schedule": "0 0 * * *" }
+    { "path": "/api/reminder-worker", "schedule": "0 0 * * *" }
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "/api/index.js" },

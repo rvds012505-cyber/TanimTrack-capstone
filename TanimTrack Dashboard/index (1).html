@@ -7175,6 +7175,7 @@
                       <span class="preference-label">Notification Settings</span>
                       <p>Save your daily weather notification choices.</p>
                       <button type="button" id="save-notification-preferences">Save Preferences</button>
+                      <p id="notification-preferences-feedback" role="status" aria-live="polite" tabindex="-1" hidden></p>
                     </div>
                   </div>
                 </div>
@@ -9928,30 +9929,37 @@
           }
         });
       };
+      const notificationFeedback = (message, error = false) => {
+        const feedback = document.getElementById('notification-preferences-feedback');
+        feedback.hidden = !message;
+        feedback.textContent = message;
+        feedback.style.cssText = 'padding:12px;border-radius:10px;background:' + (error ? '#fff0ee;color:#a02520' : '#e4f2e5;color:#20563c');
+        feedback.setAttribute('role', error ? 'alert' : 'status');
+        if (message) feedback.scrollIntoView({ block: 'nearest' });
+      };
+      for (const [toggleId, statusId] of [['daily-weather-sms','profile-info-weather-sms'],['daily-weather-notifications','profile-info-weather-notifications']]) {
+        document.getElementById(toggleId).addEventListener('change', event => {
+          document.getElementById(statusId).textContent = (event.target.checked ? 'On' : 'Off') + ' · Not saved yet';
+          notificationFeedback('You have unsaved changes. Select Save Preferences.');
+        });
+      }
       const saveNotificationPreferences = async (button) => {
         const profile = window.TanimTrackProfile?.getProfile();
-        if (!profile) {
-          setProfileFeedback('Your account preferences are not available right now.', 'error');
-          return;
-        }
-        const smsToggle = document.getElementById('daily-weather-sms');
-        const smsAvailable = profile.sms_notifications_available === true && Boolean(profile.mobile_number);
-        const notificationPreferences = {
+        if (!profile) { notificationFeedback('Your account preferences are not available right now.', true); return; }
+        const desired = {
           daily_weather_notifications: document.getElementById('daily-weather-notifications').checked,
+          daily_weather_sms: document.getElementById('daily-weather-sms').checked,
         };
-        if (smsAvailable || (!smsToggle.checked && profile.notification_preferences?.daily_weather_sms === true)) {
-          notificationPreferences.daily_weather_sms = smsToggle.checked;
-        }
         button.disabled = true;
-        setProfileFeedback('');
+        button.textContent = 'Saving…';
+        notificationFeedback('Saving notification preferences…');
         try {
-          await window.TanimTrackProfile.updateProfile({ notification_preferences: notificationPreferences });
-          setProfileFeedback('Notification preferences saved.', 'success');
-        } catch (error) {
-          setProfileFeedback(error.message || 'Unable to save notification preferences.', 'error');
-        } finally {
-          button.disabled = false;
-        }
+          const saved = await window.TanimTrackProfile.updateProfile({ notification_preferences: desired });
+          if (Object.keys(desired).some(key => saved.notification_preferences?.[key] !== desired[key])) throw new Error('Your choices were not saved. Please try again.');
+          notificationFeedback('Notification preferences saved successfully. Daily weather SMS is ' + (desired.daily_weather_sms ? 'On. Scheduled daily around 8:00 AM Philippine time. Delivery depends on the SMS gateway.' : 'Off.'));
+          document.getElementById('notification-preferences-feedback').focus();
+        } catch (error) { notificationFeedback(error.message || 'Unable to save notification preferences.', true); }
+        finally { button.disabled = false; button.textContent = 'Save Preferences'; }
       };
       const saveProfileLanguage = async (button) => {
         const profile = window.TanimTrackProfile?.getProfile();
