@@ -52,8 +52,8 @@
         <p id="privacy-delete-description">Are you sure you want to permanently delete your TanimTrack account?</p>
         <p class="privacy-delete-warning" id="privacy-delete-warning">This action will permanently remove your account and associated personal data where legally permitted. This action cannot be undone.</p>
         <div class="privacy-delete-password-field">
-          <label for="privacy-delete-password">Enter your password to verify it's you.</label>
-          <input id="privacy-delete-password" type="password" autocomplete="current-password" aria-describedby="privacy-delete-password-error">
+          <label for="privacy-delete-password">Type DELETE MY ACCOUNT to confirm.</label>
+          <input id="privacy-delete-password" type="text" autocomplete="off" spellcheck="false" aria-describedby="privacy-delete-password-error">
           <p id="privacy-delete-password-error" class="privacy-delete-error" role="alert" aria-live="assertive"></p>
         </div>
         <div class="privacy-delete-actions">
@@ -100,8 +100,8 @@
     })
     cancelButton.addEventListener('click', closeConfirmation)
     deleteButton.addEventListener('click', async () => {
-      if (!passwordInput.value) {
-        passwordError.textContent = 'Enter your current password to confirm account deletion.'
+      if (passwordInput.value !== 'DELETE MY ACCOUNT') {
+        passwordError.textContent = 'Type DELETE MY ACCOUNT exactly to confirm account deletion.'
         window.TanimTrackI18n?.translate(backdrop)
         passwordInput.focus()
         return
@@ -116,7 +116,7 @@
       try {
         const result = await sendAction({
           action: 'delete_account',
-          current_password: passwordInput.value,
+          confirmation: passwordInput.value,
         })
         try {
           window.sessionStorage.setItem(
@@ -126,9 +126,22 @@
         } catch {
           console.warn('Unable to retain the account-deletion notice for sign-in.')
         }
-        const signInUrl = new URL('../index.html', window.location.href)
-        signInUrl.hash = 'signin'
-        window.location.replace(signInUrl)
+        backdrop.querySelector('#privacy-delete-title').textContent = 'Account deleted'
+        backdrop.querySelector('#privacy-delete-description').textContent = result.message
+        backdrop.querySelector('#privacy-delete-warning').textContent = result.cleanup_pending
+          ? 'Your account is deleted. Some uploaded files still need cleanup; please contact support.'
+          : 'You have been signed out and can no longer sign in to this account.'
+        backdrop.querySelector('.privacy-delete-password-field').hidden = true
+        deleteButton.hidden = true
+        cancelButton.textContent = 'Return to Sign In'
+        cancelButton.removeEventListener('click', closeConfirmation)
+        cancelButton.addEventListener('click', () => {
+          const signInUrl = new URL('/index.html', window.location.origin)
+          signInUrl.hash = 'signin'
+          window.location.replace(signInUrl)
+        }, { once: true })
+        cancelButton.disabled = false
+        cancelButton.focus()
       } catch (error) {
         passwordError.textContent = error.message
         window.TanimTrackI18n?.translate(backdrop)
